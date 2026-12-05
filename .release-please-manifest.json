@@ -4,7 +4,7 @@
   "packages/prompt-enhancer": "5.0.0",
   "packages/notify": "3.0.0",
   "packages/grok-search": "3.0.0",
-  "packages/context7": "3.0.0",
+  "packages/context7": "3.0.1",
   "packages/blue-psl-10k": "2.0.1",
   "packages/headroom": "3.0.0",
   "packages/relay": "4.0.0",
