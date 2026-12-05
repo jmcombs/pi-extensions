@@ -12,6 +12,19 @@ import type {
 import { describe, expect, it, vi } from "vitest";
 import factory from "./index.js";
 
+const execFileMock = vi.hoisted(() =>
+  vi.fn((...args: unknown[]) => {
+    const callback = args.find((arg) => typeof arg === "function") as
+      | ((error: Error | null, stdout: string, stderr: string) => void)
+      | undefined;
+    callback?.(null, "", "");
+  }),
+);
+
+vi.mock("node:child_process", () => ({
+  execFile: (...args: unknown[]) => execFileMock(...args),
+}));
+
 interface BluePslThemeFile {
   appearance?: unknown;
 }
@@ -30,6 +43,7 @@ interface RegistrationLog {
   events: string[];
   commands: string[];
   handlers: Map<string, (event: unknown, ctx: ExtensionContext) => unknown>;
+  commandHandlers: Map<string, (args: string, ctx: ExtensionContext) => Promise<void>>;
 }
 
 function createApiStub(): { api: ExtensionAPI; log: RegistrationLog } {
@@ -37,6 +51,7 @@ function createApiStub(): { api: ExtensionAPI; log: RegistrationLog } {
     events: [],
     commands: [],
     handlers: new Map(),
+    commandHandlers: new Map(),
   };
 
   const notImplemented = (method: string) => () => {
@@ -49,8 +64,12 @@ function createApiStub(): { api: ExtensionAPI; log: RegistrationLog } {
       if (handler) log.handlers.set(event, handler);
     }) as unknown as ExtensionAPI["on"],
     registerTool: notImplemented("registerTool"),
-    registerCommand: ((name: string) => {
+    registerCommand: ((
+      name: string,
+      command?: { handler?: (args: string, ctx: ExtensionContext) => Promise<void> },
+    ) => {
       log.commands.push(name);
+      if (command?.handler) log.commandHandlers.set(name, command.handler);
     }) as unknown as ExtensionAPI["registerCommand"],
     registerShortcut: notImplemented("registerShortcut"),
     registerFlag: notImplemented("registerFlag"),
@@ -90,6 +109,12 @@ function createContextStub(): ExtensionContext {
   } as unknown as ExtensionContext;
 }
 
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 20; i += 1) {
+    await Promise.resolve();
+  }
+}
+
 describe("@jmcombs/pi-blue-psl-10k", () => {
   it("exports a default factory function", () => {
     expect(typeof factory).toBe("function");
@@ -100,6 +125,7 @@ describe("@jmcombs/pi-blue-psl-10k", () => {
     factory(api);
 
     expect(log.events).toContain("session_start");
+    expect(log.events).toContain("session_shutdown");
     expect(log.commands).toContain("blue-psl-restore-footer");
   });
 
@@ -114,6 +140,97 @@ describe("@jmcombs/pi-blue-psl-10k", () => {
     handler?.({ type: "session_start", reason: "startup" } satisfies SessionStartEvent, ctx);
 
     expect(ctx.ui.setFooter).toHaveBeenCalledOnce();
+    log.handlers.get("session_shutdown")?.({}, ctx);
+  });
+
+  it("does not run git while rendering the footer", () => {
+    const { api, log } = createApiStub();
+    factory(api);
+
+    const ctx = createContextStub();
+    log.handlers.get("session_start")?.(
+      { type: "session_start", reason: "startup" } satisfies SessionStartEvent,
+      ctx,
+    );
+    expect(execFileMock).toHaveBeenCalled();
+    execFileMock.mockClear();
+
+    const setFooter = ctx.ui.setFooter as ReturnType<typeof vi.fn>;
+    const footerFactory = setFooter.mock.calls[0]?.[0] as (
+      tui: { invalidate(): void },
+      theme: unknown,
+    ) => { render(width: number): string[] };
+    const component = footerFactory({ invalidate() {} }, {});
+    component.render(80);
+    component.render(40);
+
+    expect(execFileMock).not.toHaveBeenCalled();
+    log.handlers.get("session_shutdown")?.({}, ctx);
+  });
+
+  it("refreshes again when start interrupts an in-flight refresh", async () => {
+    const held: Array<(error: Error | null, stdout: string, stderr: string) => void> = [];
+    execFileMock.mockImplementation((...args: unknown[]) => {
+      const callback = args.find((arg) => typeof arg === "function") as
+        | ((error: Error | null, stdout: string, stderr: string) => void)
+        | undefined;
+      if (callback) held.push(callback);
+    });
+
+    const { api, log } = createApiStub();
+    factory(api);
+    const ctx = createContextStub();
+    const start = log.handlers.get("session_start");
+    start?.({ type: "session_start", reason: "startup" } satisfies SessionStartEvent, ctx);
+    const firstWave = execFileMock.mock.calls.length;
+    expect(firstWave).toBeGreaterThan(0);
+
+    start?.({ type: "session_start", reason: "new" } satisfies SessionStartEvent, ctx);
+    expect(execFileMock.mock.calls.length).toBe(firstWave);
+
+    try {
+      for (const callback of held.splice(0)) callback(new Error("held"), "", "");
+      await vi.waitFor(() => {
+        expect(execFileMock.mock.calls.length).toBeGreaterThan(firstWave);
+      });
+    } finally {
+      log.handlers.get("session_shutdown")?.({}, ctx);
+      execFileMock.mockImplementation((...args: unknown[]) => {
+        const callback = args.find((arg) => typeof arg === "function") as
+          | ((error: Error | null, stdout: string, stderr: string) => void)
+          | undefined;
+        callback?.(null, "", "");
+      });
+    }
+  });
+
+  it("stops git polling when the default footer is restored", async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, log } = createApiStub();
+      factory(api);
+      const ctx = createContextStub();
+      log.handlers.get("session_start")?.(
+        { type: "session_start", reason: "startup" } satisfies SessionStartEvent,
+        ctx,
+      );
+      await flushMicrotasks();
+      const settled = execFileMock.mock.calls.length;
+      await flushMicrotasks();
+      expect(execFileMock.mock.calls.length).toBe(settled);
+      expect(settled).toBeGreaterThan(0);
+      execFileMock.mockClear();
+
+      const restore = log.commandHandlers.get("blue-psl-restore-footer");
+      expect(restore).toBeDefined();
+      await restore?.("", ctx);
+      await vi.advanceTimersByTimeAsync(2000);
+
+      expect(execFileMock).not.toHaveBeenCalled();
+      log.handlers.get("session_shutdown")?.({}, ctx);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("declares appearance light", () => {
