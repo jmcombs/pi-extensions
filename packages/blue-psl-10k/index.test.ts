@@ -109,6 +109,12 @@ function createContextStub(): ExtensionContext {
   } as unknown as ExtensionContext;
 }
 
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 20; i += 1) {
+    await Promise.resolve();
+  }
+}
+
 describe("@jmcombs/pi-blue-psl-10k", () => {
   it("exports a default factory function", () => {
     expect(typeof factory).toBe("function");
@@ -182,37 +188,49 @@ describe("@jmcombs/pi-blue-psl-10k", () => {
     start?.({ type: "session_start", reason: "new" } satisfies SessionStartEvent, ctx);
     expect(execFileMock.mock.calls.length).toBe(firstWave);
 
-    for (const callback of held.splice(0)) callback(null, "", "");
-    await vi.waitFor(() => {
-      expect(execFileMock.mock.calls.length).toBeGreaterThan(firstWave);
-    });
-    log.handlers.get("session_shutdown")?.({}, ctx);
-    execFileMock.mockImplementation((...args: unknown[]) => {
-      const callback = args.find((arg) => typeof arg === "function") as
-        | ((error: Error | null, stdout: string, stderr: string) => void)
-        | undefined;
-      callback?.(null, "", "");
-    });
+    try {
+      for (const callback of held.splice(0)) callback(new Error("held"), "", "");
+      await vi.waitFor(() => {
+        expect(execFileMock.mock.calls.length).toBeGreaterThan(firstWave);
+      });
+    } finally {
+      log.handlers.get("session_shutdown")?.({}, ctx);
+      execFileMock.mockImplementation((...args: unknown[]) => {
+        const callback = args.find((arg) => typeof arg === "function") as
+          | ((error: Error | null, stdout: string, stderr: string) => void)
+          | undefined;
+        callback?.(null, "", "");
+      });
+    }
   });
 
-  it("stops git polling when the default footer is restored", () => {
+  it("stops git polling when the default footer is restored", async () => {
     vi.useFakeTimers();
-    const { api, log } = createApiStub();
-    factory(api);
-    const ctx = createContextStub();
-    log.handlers.get("session_start")?.(
-      { type: "session_start", reason: "startup" } satisfies SessionStartEvent,
-      ctx,
-    );
-    execFileMock.mockClear();
+    try {
+      const { api, log } = createApiStub();
+      factory(api);
+      const ctx = createContextStub();
+      log.handlers.get("session_start")?.(
+        { type: "session_start", reason: "startup" } satisfies SessionStartEvent,
+        ctx,
+      );
+      await flushMicrotasks();
+      const settled = execFileMock.mock.calls.length;
+      await flushMicrotasks();
+      expect(execFileMock.mock.calls.length).toBe(settled);
+      expect(settled).toBeGreaterThan(0);
+      execFileMock.mockClear();
 
-    const restore = log.commandHandlers.get("blue-psl-restore-footer");
-    expect(restore).toBeDefined();
-    void restore?.("", ctx);
-    vi.advanceTimersByTime(2000);
+      const restore = log.commandHandlers.get("blue-psl-restore-footer");
+      expect(restore).toBeDefined();
+      await restore?.("", ctx);
+      await vi.advanceTimersByTimeAsync(2000);
 
-    expect(execFileMock).not.toHaveBeenCalled();
-    vi.useRealTimers();
+      expect(execFileMock).not.toHaveBeenCalled();
+      log.handlers.get("session_shutdown")?.({}, ctx);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("declares appearance light", () => {
