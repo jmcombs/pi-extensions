@@ -26,6 +26,7 @@
     "envVars": [
       "AWS_ACCESS_KEY_ID",
       "AWS_DEFAULT_REGION",
+      "AWS_PROFILE",
       "AWS_SECRET_ACCESS_KEY",
       "AWS_SESSION_TOKEN"
     ],
@@ -214,6 +215,13 @@
     "envVars": [],
     "primaryEnvVar": null,
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/gitea"
+  },
+  {
+    "name": "Gitea",
+    "slug": "gt",
+    "envVars": ["GITEA_INSTANCE_URL", "GITEA_TOKEN"],
+    "primaryEnvVar": "GITEA_TOKEN",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/gt"
   },
   {
     "name": "GitHub",
@@ -503,6 +511,13 @@
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/pypi"
   },
   {
+    "name": "Railway",
+    "slug": "railway",
+    "envVars": ["RAILWAY_API_TOKEN"],
+    "primaryEnvVar": "RAILWAY_API_TOKEN",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/railway"
+  },
+  {
     "name": "ReadMe",
     "slug": "readme",
     "envVars": ["RDME_API_KEY", "RDME_EMAIL", "RDME_PROJECT"],
@@ -557,6 +572,13 @@
     "envVars": ["SNYK_TOKEN"],
     "primaryEnvVar": "SNYK_TOKEN",
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/snyk"
+  },
+  {
+    "name": "SonarQube CLI",
+    "slug": "sonarqube",
+    "envVars": ["SONARQUBE_CLI_ORG", "SONARQUBE_CLI_SERVER", "SONARQUBE_CLI_TOKEN"],
+    "primaryEnvVar": "SONARQUBE_CLI_TOKEN",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/sonarqube"
   },
   {
     "name": "Sourcegraph",
@@ -638,8 +660,8 @@
   {
     "name": "Vercel",
     "slug": "vercel",
-    "envVars": [],
-    "primaryEnvVar": null,
+    "envVars": ["VERCEL_TOKEN"],
+    "primaryEnvVar": "VERCEL_TOKEN",
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/vercel"
   },
   {
