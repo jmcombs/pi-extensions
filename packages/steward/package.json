@@ -1,7 +1,7 @@
 {
   "name": "@jmcombs/pi-steward",
   "version": "2.0.0",
-  "description": "Steward — the llama.cpp control panel for Pi. A local browser dashboard for service control, resident models, host health, and streamed logs.",
+  "description": "Steward \u2014 the llama.cpp control panel for Pi. A local browser dashboard for service control, resident models, host health, and streamed logs.",
   "homepage": "https://github.com/jmcombs/pi-extensions/tree/main/packages/steward",
   "repository": {
     "type": "git",
@@ -46,6 +46,6 @@
     "node": ">=22.19.0"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "^1.5.2"
+    "@earendil-works/pi-coding-agent": "^1.8.0"
   }
 }
