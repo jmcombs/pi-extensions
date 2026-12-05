@@ -21,7 +21,15 @@ import { spawnSync } from "node:child_process";
 import { isExpired } from "./exception-expiry.mjs";
 
 /** @type {{id: string, package: string, reason: string, expires: string}[]} */
-const ALLOWLIST = [];
+const ALLOWLIST = [
+  {
+    id: "GHSA-3924-r96c-gp9w",
+    package: "minimatch",
+    reason:
+      "Pinned inside @earendil-works/pi-coding-agent's shrinkwrap at 11.0.9. Root overrides do not reach it. Two-week hold from 2026-12-05.",
+    expires: "2026-12-19",
+  },
+];
 
 const result = spawnSync("npm", ["audit", "--omit=dev", "--json"], {
   encoding: "utf8",

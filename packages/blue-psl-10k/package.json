@@ -1,7 +1,7 @@
 {
   "name": "@jmcombs/pi-blue-psl-10k",
-  "version": "2.0.0",
-  "description": "Powerline-styled footer extension with the Blue PSL 10K theme — single-line status bar with git, context usage, token counts, and cost.",
+  "version": "2.0.1",
+  "description": "Powerline-styled footer extension with the Blue PSL 10K theme \u2014 single-line status bar with git, context usage, token counts, and cost.",
   "homepage": "https://github.com/jmcombs/pi-extensions/tree/main/packages/blue-psl-10k",
   "repository": {
     "type": "git",
@@ -43,7 +43,7 @@
     "node": ">=22.19.0"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "^1.5.2",
-    "@earendil-works/pi-tui": "^1.5.2"
+    "@earendil-works/pi-coding-agent": "^1.8.0",
+    "@earendil-works/pi-tui": "^1.8.0"
   }
 }

@@ -1475,7 +1475,7 @@ export function createEnhancerModelSelector(
   container.addChild(new DynamicBorder((s: string) => theme.fg("accent", s)));
 
   return {
-    render: (width: number): string[] => container.render(width),
+    render: (width: number): string[] => [...container.render(width)],
     invalidate: (): void => {
       container.invalidate();
     },

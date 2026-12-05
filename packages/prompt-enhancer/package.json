@@ -1,7 +1,7 @@
 {
   "name": "@jmcombs/pi-prompt-enhancer",
   "version": "5.0.0",
-  "description": "Codebase-aware prompt enhancer for the Pi coding agent — rewrites rough prompts into precise ones, with project tree, git context, and referenced file contents, before they reach the model.",
+  "description": "Codebase-aware prompt enhancer for the Pi coding agent \u2014 rewrites rough prompts into precise ones, with project tree, git context, and referenced file contents, before they reach the model.",
   "homepage": "https://github.com/jmcombs/pi-extensions/tree/main/packages/prompt-enhancer",
   "repository": {
     "type": "git",
@@ -46,8 +46,8 @@
     "@jmcombs/pi-agent-files": "^2.0.0"
   },
   "peerDependencies": {
-    "@earendil-works/pi-ai": "^1.5.2",
-    "@earendil-works/pi-coding-agent": "^1.5.2",
-    "@earendil-works/pi-tui": "^1.5.2"
+    "@earendil-works/pi-ai": "^1.8.0",
+    "@earendil-works/pi-coding-agent": "^1.8.0",
+    "@earendil-works/pi-tui": "^1.8.0"
   }
 }

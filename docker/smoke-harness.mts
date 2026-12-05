@@ -101,7 +101,7 @@ export interface Expected {
 // | package         | tools                             | commands                                                   | handlers                                                 | shortcuts / providers                 |
 // | --------------- | --------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------- |
 // | 1password       | bash, 1p_diagnose                 | 1password_diagnose, 1password_setup                        | session_start (both) + user_bash (PI-ONLY)               | —                                     |
-// | blue-psl-10k    | —                                 | blue-psl-restore-footer                                    | session_start, model_select, turn_end, thinking_level_select | —                                 |
+// | blue-psl-10k    | —                                 | blue-psl-restore-footer                                    | session_start, session_shutdown, model_select, turn_end, thinking_level_select | —                                 |
 // | context7        | context7_search, context7_get_docs| context7_setup                                             | —                                                        | —                                     |
 // | grok-search     | grok_search                       | grok_setup                                                 | —                                                        | —                                     |
 // | headroom        | headroom_retrieve                 | headroom-status, headroom_setup, headroom-stats, headroom-simulate | context, session_start                          | —                                     |
@@ -121,7 +121,13 @@ export const EXPECTED: Record<string, Expected> = {
   },
   "blue-psl-10k": {
     commands: ["blue-psl-restore-footer"],
-    handlers: ["session_start", "model_select", "turn_end", "thinking_level_select"],
+    handlers: [
+      "session_start",
+      "session_shutdown",
+      "model_select",
+      "turn_end",
+      "thinking_level_select",
+    ],
     note: "footer/lifecycle handlers + blue-psl-restore-footer command",
   },
   context7: {
