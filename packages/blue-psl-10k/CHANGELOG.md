@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/jmcombs/pi-extensions/compare/blue-psl-10k/v2.0.0...blue-psl-10k/v2.0.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **blue-psl-10k:** cache git status off the footer render path ([#416](https://github.com/jmcombs/pi-extensions/issues/416)) ([4ee04ff](https://github.com/jmcombs/pi-extensions/commit/4ee04ff747024c4bec3be59631495842ca1a26a4))
+
 ## [2.0.0](https://github.com/jmcombs/pi-extensions/compare/blue-psl-10k/v1.2.0...blue-psl-10k/v2.0.0) (2026-11-04)
 
 
