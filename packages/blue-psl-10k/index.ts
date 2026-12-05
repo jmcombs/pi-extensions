@@ -216,9 +216,11 @@ function createGitStatusCache(onChange: () => void): GitStatusCache {
       onChange();
     } finally {
       inFlight = false;
-      if (pending) {
+      if (pending && started) {
         pending = false;
-        if (gen === generation) void refreshNow(generation);
+        void refreshNow(generation);
+      } else {
+        pending = false;
       }
     }
   }
@@ -543,6 +545,7 @@ export default function (pi: ExtensionAPI): void {
   pi.registerCommand("blue-psl-restore-footer", {
     description: "Restore the default Pi footer (remove Blue PSL 10k powerline footer).",
     handler: (_args, ctx) => {
+      gitCache.stop();
       ctx.ui.setFooter(undefined);
       ctx.ui.notify("Default footer restored", "info");
       return Promise.resolve();

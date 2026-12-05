@@ -43,6 +43,7 @@ interface RegistrationLog {
   events: string[];
   commands: string[];
   handlers: Map<string, (event: unknown, ctx: ExtensionContext) => unknown>;
+  commandHandlers: Map<string, (args: string, ctx: ExtensionContext) => Promise<void>>;
 }
 
 function createApiStub(): { api: ExtensionAPI; log: RegistrationLog } {
@@ -50,6 +51,7 @@ function createApiStub(): { api: ExtensionAPI; log: RegistrationLog } {
     events: [],
     commands: [],
     handlers: new Map(),
+    commandHandlers: new Map(),
   };
 
   const notImplemented = (method: string) => () => {
@@ -62,8 +64,12 @@ function createApiStub(): { api: ExtensionAPI; log: RegistrationLog } {
       if (handler) log.handlers.set(event, handler);
     }) as unknown as ExtensionAPI["on"],
     registerTool: notImplemented("registerTool"),
-    registerCommand: ((name: string) => {
+    registerCommand: ((
+      name: string,
+      command?: { handler?: (args: string, ctx: ExtensionContext) => Promise<void> },
+    ) => {
       log.commands.push(name);
+      if (command?.handler) log.commandHandlers.set(name, command.handler);
     }) as unknown as ExtensionAPI["registerCommand"],
     registerShortcut: notImplemented("registerShortcut"),
     registerFlag: notImplemented("registerFlag"),
@@ -154,6 +160,59 @@ describe("@jmcombs/pi-blue-psl-10k", () => {
 
     expect(execFileMock).not.toHaveBeenCalled();
     log.handlers.get("session_shutdown")?.({}, ctx);
+  });
+
+  it("refreshes again when start interrupts an in-flight refresh", async () => {
+    const held: Array<(error: Error | null, stdout: string, stderr: string) => void> = [];
+    execFileMock.mockImplementation((...args: unknown[]) => {
+      const callback = args.find((arg) => typeof arg === "function") as
+        | ((error: Error | null, stdout: string, stderr: string) => void)
+        | undefined;
+      if (callback) held.push(callback);
+    });
+
+    const { api, log } = createApiStub();
+    factory(api);
+    const ctx = createContextStub();
+    const start = log.handlers.get("session_start");
+    start?.({ type: "session_start", reason: "startup" } satisfies SessionStartEvent, ctx);
+    const firstWave = execFileMock.mock.calls.length;
+    expect(firstWave).toBeGreaterThan(0);
+
+    start?.({ type: "session_start", reason: "new" } satisfies SessionStartEvent, ctx);
+    expect(execFileMock.mock.calls.length).toBe(firstWave);
+
+    for (const callback of held.splice(0)) callback(null, "", "");
+    await vi.waitFor(() => {
+      expect(execFileMock.mock.calls.length).toBeGreaterThan(firstWave);
+    });
+    log.handlers.get("session_shutdown")?.({}, ctx);
+    execFileMock.mockImplementation((...args: unknown[]) => {
+      const callback = args.find((arg) => typeof arg === "function") as
+        | ((error: Error | null, stdout: string, stderr: string) => void)
+        | undefined;
+      callback?.(null, "", "");
+    });
+  });
+
+  it("stops git polling when the default footer is restored", () => {
+    vi.useFakeTimers();
+    const { api, log } = createApiStub();
+    factory(api);
+    const ctx = createContextStub();
+    log.handlers.get("session_start")?.(
+      { type: "session_start", reason: "startup" } satisfies SessionStartEvent,
+      ctx,
+    );
+    execFileMock.mockClear();
+
+    const restore = log.commandHandlers.get("blue-psl-restore-footer");
+    expect(restore).toBeDefined();
+    void restore?.("", ctx);
+    vi.advanceTimersByTime(2000);
+
+    expect(execFileMock).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 
   it("declares appearance light", () => {
