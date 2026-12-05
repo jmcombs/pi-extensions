@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/jmcombs/pi-extensions/compare/notify/v3.0.0...notify/v3.0.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **prompt-enhancer:** accept readonly picker render lines ([#423](https://github.com/jmcombs/pi-extensions/issues/423)) ([86e9aba](https://github.com/jmcombs/pi-extensions/commit/86e9abaec0800b320089c1e94cf85f5ced5ac872))
+
 ## [3.0.0](https://github.com/jmcombs/pi-extensions/compare/notify/v2.0.0...notify/v3.0.0) (2026-11-04)
 
 
