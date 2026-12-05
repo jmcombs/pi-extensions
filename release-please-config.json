@@ -5,7 +5,7 @@
   "include-component-in-tag": true,
   "include-v-in-tag": true,
   "bump-minor-pre-major": true,
-  "last-release-sha": "7127029560846680432006937250541aad8ce658",
+  "last-release-sha": "86e9abaec0800b320089c1e94cf85f5ced5ac872",
   "packages": {
     "packages/1password": {
       "release-type": "node",
