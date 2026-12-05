@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0](https://github.com/jmcombs/pi-extensions/compare/1password/v3.1.0...1password/v3.2.0) (2026-12-05)
+
+
+### Features
+
+* **1password:** update curated shell plugins list from upstream source ([#409](https://github.com/jmcombs/pi-extensions/issues/409)) ([06a3c14](https://github.com/jmcombs/pi-extensions/commit/06a3c14ceaba5f151da8673468b0a9e2eba40d28))
+
 ## [3.1.0](https://github.com/jmcombs/pi-extensions/compare/1password/v3.0.0...1password/v3.1.0) (2026-11-18)
 
 
