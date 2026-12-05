@@ -12,6 +12,19 @@ import type {
 import { describe, expect, it, vi } from "vitest";
 import factory from "./index.js";
 
+const execFileMock = vi.hoisted(() =>
+  vi.fn((...args: unknown[]) => {
+    const callback = args.find((arg) => typeof arg === "function") as
+      | ((error: Error | null, stdout: string, stderr: string) => void)
+      | undefined;
+    callback?.(null, "", "");
+  }),
+);
+
+vi.mock("node:child_process", () => ({
+  execFile: (...args: unknown[]) => execFileMock(...args),
+}));
+
 interface BluePslThemeFile {
   appearance?: unknown;
 }
@@ -100,6 +113,7 @@ describe("@jmcombs/pi-blue-psl-10k", () => {
     factory(api);
 
     expect(log.events).toContain("session_start");
+    expect(log.events).toContain("session_shutdown");
     expect(log.commands).toContain("blue-psl-restore-footer");
   });
 
@@ -114,6 +128,32 @@ describe("@jmcombs/pi-blue-psl-10k", () => {
     handler?.({ type: "session_start", reason: "startup" } satisfies SessionStartEvent, ctx);
 
     expect(ctx.ui.setFooter).toHaveBeenCalledOnce();
+    log.handlers.get("session_shutdown")?.({}, ctx);
+  });
+
+  it("does not run git while rendering the footer", () => {
+    const { api, log } = createApiStub();
+    factory(api);
+
+    const ctx = createContextStub();
+    log.handlers.get("session_start")?.(
+      { type: "session_start", reason: "startup" } satisfies SessionStartEvent,
+      ctx,
+    );
+    expect(execFileMock).toHaveBeenCalled();
+    execFileMock.mockClear();
+
+    const setFooter = ctx.ui.setFooter as ReturnType<typeof vi.fn>;
+    const footerFactory = setFooter.mock.calls[0]?.[0] as (
+      tui: { invalidate(): void },
+      theme: unknown,
+    ) => { render(width: number): string[] };
+    const component = footerFactory({ invalidate() {} }, {});
+    component.render(80);
+    component.render(40);
+
+    expect(execFileMock).not.toHaveBeenCalled();
+    log.handlers.get("session_shutdown")?.({}, ctx);
   });
 
   it("declares appearance light", () => {

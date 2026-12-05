@@ -6,16 +6,17 @@
  * Bundles the Blue PSL 10K theme for a matching look.
  *
  * Data sources:
- *   - Git branch/status via child_process.execSync
+ *   - Git branch/status from a cache refreshed off the keystroke path
  *   - CWD via ctx.sessionManager.getCwd()
  *   - Tokens/cost from ctx.sessionManager.getBranch() message usage
  *   - Context % via ctx.getContextUsage()
  *   - Model ID via ctx.model?.id
  */
 
-import { execSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { cwd, platform } from "node:process";
+import { promisify } from "node:util";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 
@@ -109,63 +110,149 @@ interface GitStatus {
   dirty: boolean;
   ahead: number;
   behind: number;
+  indicator: string;
 }
 
-function getGitStatus(): GitStatus | null {
+const GIT_REFRESH_MS = 2000;
+const GIT_TIMEOUT_MS = 2000;
+const execFileAsync = promisify(execFile);
+
+function runGit(repo: string, args: readonly string[]): Promise<string> {
+  return execFileAsync("git", ["--no-optional-locks", ...args], {
+    cwd: repo,
+    encoding: "utf8",
+    timeout: GIT_TIMEOUT_MS,
+    maxBuffer: 1024 * 1024,
+  }).then((result) => result.stdout.trim());
+}
+
+function porcelainIndicator(porcelain: string): string {
+  const lines = porcelain.split("\n").filter(Boolean);
+  const staged = lines.some((line) => /[A-MRCDRU]/.test(line[0] ?? ""));
+  const unstaged = lines.some((line) => /[A-MRCDRU]/.test(line[1] ?? ""));
+  const untracked = lines.some((line) => line.startsWith("??"));
+  return (staged ? "+" : "") + (unstaged ? "!" : "") + (untracked ? "?" : "");
+}
+
+async function readGitStatus(repo: string): Promise<GitStatus | null> {
   try {
-    const gitCwd = cwd();
-    const branch = execSync("git branch --show-current", {
-      cwd: gitCwd,
-      encoding: "utf8",
-      stdio: "pipe",
-      timeout: 2000,
-    }).trim();
-
-    const porcelain = execSync("git status --porcelain", {
-      cwd: gitCwd,
-      encoding: "utf8",
-      stdio: "pipe",
-      timeout: 2000,
-    }).trim();
-
-    const hasChanges = porcelain.length > 0;
-
+    const [branch, porcelain] = await Promise.all([
+      runGit(repo, ["branch", "--show-current"]),
+      runGit(repo, ["status", "--porcelain"]),
+    ]);
     let ahead = 0;
     let behind = 0;
-
     try {
-      const upstream = execSync("git rev-parse --abbrev-ref @{upstream}", {
-        cwd: gitCwd,
-        encoding: "utf8",
-        stdio: "pipe",
-        timeout: 2000,
-      }).trim();
-
+      const upstream = await runGit(repo, ["rev-parse", "--abbrev-ref", "@{upstream}"]);
       if (upstream && upstream !== "HEAD") {
-        const result = execSync("git rev-list --count --left-right @{upstream}...HEAD", {
-          cwd: gitCwd,
-          encoding: "utf8",
-          stdio: "pipe",
-          timeout: 2000,
-        }).trim();
-        // Output is tab-separated: "<behind>\t<ahead>"
-        const parts = result.split("\t").map((s) => parseInt(s, 10) || 0);
+        const counts = await runGit(repo, [
+          "rev-list",
+          "--count",
+          "--left-right",
+          "@{upstream}...HEAD",
+        ]);
+        const parts = counts.split("\t").map((part) => parseInt(part, 10) || 0);
         behind = parts[0] ?? 0;
         ahead = parts[1] ?? 0;
       }
     } catch {
       // No upstream configured
     }
-
     return {
       branch: branch || "(no branch)",
-      dirty: hasChanges,
+      dirty: porcelain.length > 0,
       ahead,
       behind,
+      indicator: porcelainIndicator(porcelain),
     };
   } catch {
     return null;
   }
+}
+
+function sameGitStatus(left: GitStatus | null, right: GitStatus | null): boolean {
+  if (left === right) return true;
+  if (left === null || right === null) return false;
+  return (
+    left.branch === right.branch &&
+    left.dirty === right.dirty &&
+    left.ahead === right.ahead &&
+    left.behind === right.behind &&
+    left.indicator === right.indicator
+  );
+}
+
+interface GitStatusCache {
+  current: () => GitStatus | null;
+  start: (repo: () => string) => void;
+  refresh: () => void;
+  stop: () => void;
+}
+
+function createGitStatusCache(onChange: () => void): GitStatusCache {
+  let status: GitStatus | null = null;
+  let repoForStatus: string | null = null;
+  let repoOf: () => string = () => cwd();
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let generation = 0;
+  let started = false;
+  let inFlight = false;
+  let pending = false;
+
+  async function refreshNow(gen: number): Promise<void> {
+    if (inFlight) {
+      pending = true;
+      return;
+    }
+    inFlight = true;
+    const repo = repoOf();
+    try {
+      const next = await readGitStatus(repo);
+      if (gen !== generation) return;
+      if (next === null && repoForStatus === repo && status !== null) return;
+      if (sameGitStatus(status, next) && repoForStatus === repo) return;
+      status = next;
+      repoForStatus = repo;
+      onChange();
+    } finally {
+      inFlight = false;
+      if (pending) {
+        pending = false;
+        if (gen === generation) void refreshNow(generation);
+      }
+    }
+  }
+
+  function stop(): void {
+    generation += 1;
+    started = false;
+    if (timer !== null) {
+      clearInterval(timer);
+      timer = null;
+    }
+  }
+
+  return {
+    current(): GitStatus | null {
+      return status;
+    },
+    start(repo: () => string): void {
+      stop();
+      repoOf = repo;
+      started = true;
+      const gen = generation;
+      void refreshNow(gen);
+      timer = setInterval(() => {
+        void refreshNow(generation);
+      }, GIT_REFRESH_MS);
+      timer.unref?.();
+    },
+    refresh(): void {
+      if (!started) return;
+      void refreshNow(generation);
+    },
+    stop,
+  };
 }
 
 function formatGitStatus(status: GitStatus): { text: string; bg: string } {
@@ -187,25 +274,7 @@ function formatGitStatus(status: GitStatus): { text: string; bg: string } {
     bg = bgMap.clean;
   }
 
-  let indicator = "";
-  if (status.dirty) {
-    // OMP-style: + = staged, ! = unstaged, ? = untracked
-    try {
-      const porcelain = execSync("git status --porcelain", {
-        cwd: cwd(),
-        encoding: "utf8",
-        stdio: "pipe",
-        timeout: 2000,
-      }).trim();
-      const lines = porcelain.split("\n").filter(Boolean);
-      const staged = lines.some((l) => /[A-MRCDRU]/.test(l[0] ?? ""));
-      const unstaged = lines.some((l) => /[A-MRCDRU]/.test(l[1] ?? ""));
-      const untracked = lines.some((l) => l.startsWith("??"));
-      indicator = (staged ? "+" : "") + (unstaged ? "!" : "") + (untracked ? "?" : "");
-    } catch {
-      indicator = "!";
-    }
-  }
+  const indicator = status.indicator;
 
   const aheadBehind = [
     status.behind > 0 ? `↓${status.behind}` : "",
@@ -293,7 +362,7 @@ function buildLine(left: Segment[], right: Segment[], width: number): string {
   return truncateToWidth(leftRaw + " ".repeat(padWidth) + rightRaw, width);
 }
 
-function createFooter(session: ExtensionContext) {
+function createFooter(session: ExtensionContext, readGitStatusCache: () => GitStatus | null) {
   // getThinkingLevel() lives on ExtensionCommandContext, not ExtensionContext.
   // Seed from branch history then track via thinking_level_select events.
   let currentThinkingLevel = "off";
@@ -305,7 +374,7 @@ function createFooter(session: ExtensionContext) {
 
   function render(width: number): string[] {
     const cwdPath = session.sessionManager.getCwd() ?? cwd();
-    const gitStatus = getGitStatus();
+    const gitStatus = readGitStatusCache();
     const { readTokens, writeTokens, cacheHitPct, totalCost } = getTokenCost(session);
     const contextUsage = session.getContextUsage();
     const modelId = session.model?.id ?? "";
@@ -430,13 +499,16 @@ function visibleWidth(str: string): number {
 export default function (pi: ExtensionAPI): void {
   let currentTui: { invalidate(): void } | null = null;
   let currentFooter: ReturnType<typeof createFooter> | null = null;
+  const gitCache = createGitStatusCache(() => {
+    currentTui?.invalidate();
+  });
 
   function triggerRedraw(): void {
     currentTui?.invalidate();
   }
 
   pi.on("session_start", (_event, ctx) => {
-    currentFooter = createFooter(ctx);
+    currentFooter = createFooter(ctx, () => gitCache.current());
     const footer = currentFooter;
     ctx.ui.setFooter((tui, _theme) => {
       currentTui = tui;
@@ -448,13 +520,21 @@ export default function (pi: ExtensionAPI): void {
         },
       };
     });
+    gitCache.start(() => ctx.sessionManager.getCwd() ?? cwd());
+  });
+
+  pi.on("session_shutdown", () => {
+    gitCache.stop();
   });
 
   // Registered once at the top level — not inside session_start — so they
   // do not accumulate on every session start and do not keep extra event-loop
   // references alive during pi install / pi update.
   pi.on("model_select", () => triggerRedraw());
-  pi.on("turn_end", () => triggerRedraw());
+  pi.on("turn_end", () => {
+    gitCache.refresh();
+    triggerRedraw();
+  });
   pi.on("thinking_level_select", (event) => {
     currentFooter?.setThinkingLevel(event.level);
     triggerRedraw();
