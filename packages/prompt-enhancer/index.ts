@@ -1401,7 +1401,7 @@ function resolveKeybindings(keybindings?: EnhancerKeybindings): EnhancerKeybindi
 }
 
 export interface EnhancerModelPickerHandle {
-  render(width: number): string[];
+  render(width: number): readonly string[];
   invalidate(): void;
   handleInput(data: string): void;
 }
@@ -1475,7 +1475,7 @@ export function createEnhancerModelSelector(
   container.addChild(new DynamicBorder((s: string) => theme.fg("accent", s)));
 
   return {
-    render: (width: number): string[] => container.render(width),
+    render: (width: number): readonly string[] => container.render(width),
     invalidate: (): void => {
       container.invalidate();
     },
