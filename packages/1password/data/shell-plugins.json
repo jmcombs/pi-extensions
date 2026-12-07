@@ -476,6 +476,13 @@
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/pipedream"
   },
   {
+    "name": "Poetry",
+    "slug": "poetry",
+    "envVars": [],
+    "primaryEnvVar": null,
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/poetry"
+  },
+  {
     "name": "PostgreSQL",
     "slug": "postgresql",
     "envVars": ["PGDATABASE", "PGHOST", "PGPASSWORD", "PGPORT", "PGUSER"],
