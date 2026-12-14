@@ -43,7 +43,7 @@
   {
     "name": "Binance",
     "slug": "binance",
-    "envVars": ["BINANCE_API_KEY", "BINANCE_API_SECRET"],
+    "envVars": ["BINANCE_API_KEY", "BINANCE_API_SECRET", "BINANCE_SECRET_KEY"],
     "primaryEnvVar": "BINANCE_API_KEY",
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/binance"
   },
@@ -476,6 +476,13 @@
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/pipedream"
   },
   {
+    "name": "Poetry",
+    "slug": "poetry",
+    "envVars": [],
+    "primaryEnvVar": null,
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/poetry"
+  },
+  {
     "name": "PostgreSQL",
     "slug": "postgresql",
     "envVars": ["PGDATABASE", "PGHOST", "PGPASSWORD", "PGPORT", "PGUSER"],
@@ -509,6 +516,13 @@
     ],
     "primaryEnvVar": "FLIT_PASSWORD",
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/pypi"
+  },
+  {
+    "name": "Qdrant Cloud",
+    "slug": "qdrantcloud",
+    "envVars": ["QDRANT_CLOUD_ACCOUNT_ID", "QDRANT_CLOUD_API_KEY"],
+    "primaryEnvVar": "QDRANT_CLOUD_API_KEY",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/qdrantcloud"
   },
   {
     "name": "Railway",
