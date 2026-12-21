@@ -2,9 +2,16 @@
   {
     "name": "Akamai",
     "slug": "akamai",
-    "envVars": ["EDGERC"],
-    "primaryEnvVar": "EDGERC",
+    "envVars": ["AKAMAI_EDGERC", "EDGERC"],
+    "primaryEnvVar": "AKAMAI_EDGERC",
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/akamai"
+  },
+  {
+    "name": "Ansible Vault",
+    "slug": "ansiblevault",
+    "envVars": ["ANSIBLE_VAULT_PASSWORD_FILE"],
+    "primaryEnvVar": "ANSIBLE_VAULT_PASSWORD_FILE",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/ansiblevault"
   },
   {
     "name": "Anthropic",
@@ -41,11 +48,36 @@
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/axiom"
   },
   {
+    "name": "BackupDrill",
+    "slug": "backupdrill",
+    "envVars": [
+      "BACKUPDRILL_DATABASE_URL",
+      "BACKUPDRILL_S3_ACCESS_KEY_ID",
+      "BACKUPDRILL_S3_BUCKET",
+      "BACKUPDRILL_S3_ENDPOINT",
+      "BACKUPDRILL_S3_REGION",
+      "BACKUPDRILL_S3_SECRET_ACCESS_KEY",
+      "BACKUPDRILL_SUPABASE_STORAGE_ACCESS_KEY_ID",
+      "BACKUPDRILL_SUPABASE_STORAGE_ENDPOINT",
+      "BACKUPDRILL_SUPABASE_STORAGE_REGION",
+      "BACKUPDRILL_SUPABASE_STORAGE_SECRET_ACCESS_KEY"
+    ],
+    "primaryEnvVar": "BACKUPDRILL_S3_ACCESS_KEY_ID",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/backupdrill"
+  },
+  {
     "name": "Binance",
     "slug": "binance",
-    "envVars": ["BINANCE_API_KEY", "BINANCE_API_SECRET"],
+    "envVars": ["BINANCE_API_KEY", "BINANCE_API_SECRET", "BINANCE_SECRET_KEY"],
     "primaryEnvVar": "BINANCE_API_KEY",
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/binance"
+  },
+  {
+    "name": "Buildkite",
+    "slug": "buildkite",
+    "envVars": ["BUILDKITE_API_TOKEN", "BUILDKITE_ORGANIZATION_SLUG"],
+    "primaryEnvVar": "BUILDKITE_API_TOKEN",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/buildkite"
   },
   {
     "name": "Cachix",
@@ -140,6 +172,13 @@
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/cursor"
   },
   {
+    "name": "CVE Services",
+    "slug": "cvelib",
+    "envVars": ["CVE_API_KEY", "CVE_ORG", "CVE_USER"],
+    "primaryEnvVar": "CVE_API_KEY",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/cvelib"
+  },
+  {
     "name": "Databricks",
     "slug": "databricks",
     "envVars": ["DATABRICKS_HOST", "DATABRICKS_TOKEN"],
@@ -154,6 +193,13 @@
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/datadog"
   },
   {
+    "name": "dbt",
+    "slug": "dbt",
+    "envVars": ["DBT_DB", "DBT_ENV_SECRET_PASSWORD", "DBT_HOST", "DBT_PORT", "DBT_USER"],
+    "primaryEnvVar": "DBT_ENV_SECRET_PASSWORD",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/dbt"
+  },
+  {
     "name": "Descope",
     "slug": "descope",
     "envVars": ["DESCOPE_MANAGEMENT_KEY", "DESCOPE_PROJECT_ID"],
@@ -163,7 +209,7 @@
   {
     "name": "DigitalOcean",
     "slug": "digitalocean",
-    "envVars": ["DIGITALOCEAN_ACCESS_TOKEN"],
+    "envVars": ["DIGITALOCEAN_ACCESS_TOKEN", "DIGITALOCEAN_CONTEXT"],
     "primaryEnvVar": "DIGITALOCEAN_ACCESS_TOKEN",
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/digitalocean"
   },
@@ -406,6 +452,13 @@
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/ngrok"
   },
   {
+    "name": "Nimble",
+    "slug": "nimble",
+    "envVars": ["NIMBLE_GITHUB_API_TOKEN"],
+    "primaryEnvVar": "NIMBLE_GITHUB_API_TOKEN",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/nimble"
+  },
+  {
     "name": "Notion",
     "slug": "notion",
     "envVars": ["NOTION_API_TOKEN"],
@@ -476,6 +529,20 @@
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/pipedream"
   },
   {
+    "name": "Ploi CLI",
+    "slug": "ploi",
+    "envVars": ["PLOI_API_TOKEN"],
+    "primaryEnvVar": "PLOI_API_TOKEN",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/ploi"
+  },
+  {
+    "name": "Poetry",
+    "slug": "poetry",
+    "envVars": [],
+    "primaryEnvVar": null,
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/poetry"
+  },
+  {
     "name": "PostgreSQL",
     "slug": "postgresql",
     "envVars": ["PGDATABASE", "PGHOST", "PGPASSWORD", "PGPORT", "PGUSER"],
@@ -488,6 +555,13 @@
     "envVars": ["POSTMAN_API_KEY"],
     "primaryEnvVar": "POSTMAN_API_KEY",
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/postman"
+  },
+  {
+    "name": "Prefect",
+    "slug": "prefect",
+    "envVars": ["PREFECT_API_KEY", "PREFECT_API_URL"],
+    "primaryEnvVar": "PREFECT_API_KEY",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/prefect"
   },
   {
     "name": "Pulumi",
@@ -509,6 +583,20 @@
     ],
     "primaryEnvVar": "FLIT_PASSWORD",
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/pypi"
+  },
+  {
+    "name": "Qdrant Cloud",
+    "slug": "qdrantcloud",
+    "envVars": ["QDRANT_CLOUD_ACCOUNT_ID", "QDRANT_CLOUD_API_KEY"],
+    "primaryEnvVar": "QDRANT_CLOUD_API_KEY",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/qdrantcloud"
+  },
+  {
+    "name": "Qodana",
+    "slug": "qodana",
+    "envVars": ["QODANA_TOKEN"],
+    "primaryEnvVar": "QODANA_TOKEN",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/qodana"
   },
   {
     "name": "Railway",
@@ -560,6 +648,13 @@
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/sentry"
   },
   {
+    "name": "Shodan",
+    "slug": "shodan",
+    "envVars": [],
+    "primaryEnvVar": null,
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/shodan"
+  },
+  {
     "name": "Snowflake",
     "slug": "snowflake",
     "envVars": ["SNOWSQL_ACCOUNT", "SNOWSQL_PWD", "SNOWSQL_USER"],
@@ -595,6 +690,13 @@
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/spacelift"
   },
   {
+    "name": "Sqitch",
+    "slug": "sqitch",
+    "envVars": ["SQITCH_PASSWORD", "SQITCH_USERNAME"],
+    "primaryEnvVar": "SQITCH_PASSWORD",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/sqitch"
+  },
+  {
     "name": "Stackhero",
     "slug": "stackhero",
     "envVars": ["STACKHERO_TOKEN"],
@@ -616,11 +718,25 @@
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/terraform"
   },
   {
+    "name": "Terragrunt",
+    "slug": "terragrunt",
+    "envVars": [],
+    "primaryEnvVar": null,
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/terragrunt"
+  },
+  {
     "name": "Todoist",
     "slug": "todoist",
     "envVars": [],
     "primaryEnvVar": null,
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/todoist"
+  },
+  {
+    "name": "Travis CI",
+    "slug": "travis",
+    "envVars": ["TRAVIS_TOKEN"],
+    "primaryEnvVar": "TRAVIS_TOKEN",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/travis"
   },
   {
     "name": "Treasure Data",
