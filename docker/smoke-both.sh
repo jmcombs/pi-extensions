@@ -39,6 +39,7 @@ echo "== oh-my-pi (GATE): STOCK omp real loader loads every non-private packages
 OMP_PKG="${BUN_INSTALL:-/usr/local/bun}/install/global/node_modules/@oh-my-pi/pi-coding-agent"
 export OMP_LOADER="$OMP_PKG/src/extensibility/extensions/loader.ts"
 export OMP_VERSION="$(omp --version 2>/dev/null | tr -d '\n')"
+export OMP_SMOKE_LEGACY=1
 bun /app/docker/ohmypi-smoke.mts
 OMP_EXIT=$?
 echo

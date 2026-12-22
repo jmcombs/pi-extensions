@@ -29,8 +29,14 @@ one shown on the status bar, which may not be the model running your session.
 ## Install
 
 ```bash
+# Pi
 pi install npm:@jmcombs/pi-prompt-enhancer
+
+# Oh My Pi
+omp plugin install @jmcombs/pi-prompt-enhancer
 ```
+
+The Oh My Pi entry requires OMP 19.5.1 or newer.
 
 See the [Pi packages documentation](https://pi.dev/docs/packages) for git, local
 path, project-scoped install, and filtering options.

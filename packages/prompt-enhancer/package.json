@@ -1,7 +1,7 @@
 {
   "name": "@jmcombs/pi-prompt-enhancer",
   "version": "5.0.0",
-  "description": "Codebase-aware prompt enhancer for the Pi coding agent \u2014 rewrites rough prompts into precise ones, with project tree, git context, and referenced file contents, before they reach the model.",
+  "description": "Codebase-aware prompt enhancer for the Pi coding agent — rewrites rough prompts into precise ones, with project tree, git context, and referenced file contents, before they reach the model.",
   "homepage": "https://github.com/jmcombs/pi-extensions/tree/main/packages/prompt-enhancer",
   "repository": {
     "type": "git",
@@ -18,6 +18,10 @@
   "types": "./index.ts",
   "files": [
     "index.ts",
+    "omp.ts",
+    "core.ts",
+    "omp-ui.ts",
+    "ui.ts",
     "auto.ts",
     "settings.ts",
     "widget.ts",
@@ -38,6 +42,11 @@
     ],
     "image": "https://raw.githubusercontent.com/jmcombs/pi-extensions/main/assets/prompt-enhancer/preview.png",
     "video": "https://raw.githubusercontent.com/jmcombs/pi-extensions/main/assets/prompt-enhancer/preview.mp4"
+  },
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ]
   },
   "engines": {
     "node": ">=22.19.0"
