@@ -5,9 +5,9 @@
  * `ohmypi-smoke.mts` on stock oh-my-pi). It:
  *
  *   1. AUTO-DISCOVERS every extension by reading each `packages/*\/package.json`
- *      and ITERATING its `pi.extensions` array (never hardcoding `./index.ts`).
+ *      and ITERATING its `omp/pi extensions` array (never hardcoding a single entry file).
  *   2. Excludes `private: true` packages and the enumerated library package
- *      `agent-files` (no `pi.extensions`) and LOGS every skip (visible,
+ *      `agent-files` (no `omp/pi extensions`) and LOGS every skip (visible,
  *      enumerated — not a silent miss). Today that drops `packages/_template`
  *      and `packages/agent-files`.
  *   3. Reads `extension-host-exceptions.json` and, before `loadExtensions` and
@@ -94,9 +94,10 @@ export interface Expected {
 // Categories a package registers nothing for are omitted (they must then be actually
 // empty).
 //
-// Among packages loaded on both hosts, the only pi-vs-omp surface difference is
+// Among packages loaded on both hosts, the pi-vs-omp surface differences are
 // 1password's `user_bash` handler (pi-only, feature-detected on
-// `createLocalBashOperations`). omlx is not loaded on oh-my-pi.
+// `createLocalBashOperations`) and prompt-enhancer's pi-only model/thinking
+// handlers. omlx is not loaded on oh-my-pi.
 //
 // | package         | tools                             | commands                                                   | handlers                                                 | shortcuts / providers                 |
 // | --------------- | --------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------- |
@@ -170,15 +171,12 @@ export const EXPECTED: Record<string, Expected> = {
       "prompt_enhance_revert",
       "prompt_enhance_auto",
     ],
-    handlers: [
-      "session_start",
-      "session_shutdown",
-      "model_select",
-      "thinking_level_select",
-      "input",
-    ],
+    handlers: {
+      both: ["session_start", "session_shutdown", "input"],
+      piOnly: ["model_select", "thinking_level_select"],
+    },
     shortcuts: ["ctrl+shift+e", "ctrl+shift+z"],
-    note: "commands + handlers + shortcuts, no tools",
+    note: "commands + handlers + shortcuts, no tools; model_select/thinking_level_select handlers pi-only (omp does not publish them)",
   },
   relay: {
     providers: ["relay-claude", "relay-grok", "relay-cursor"],
@@ -201,7 +199,7 @@ export const EXPECTED: Record<string, Expected> = {
 export interface DiscoveredPackage {
   dir: string;
   name: string;
-  /** Absolute paths from the package's `pi.extensions` array (iterated). */
+  /** Absolute paths from the package's `omp/pi extensions` array (iterated). */
   paths: string[];
 }
 
@@ -212,11 +210,15 @@ export interface SkippedPackage {
 }
 
 /**
- * Read every `packages/*\/package.json`, iterate its `pi.extensions` array, and
+ * Read every `packages/*\/package.json` and use its `omp.extensions` (falling
+ * back to `pi.extensions`) on oh-my-pi, or its `pi.extensions` on Pi, and
  * partition into in-scope vs. skipped (`private: true`). The skip set is an
  * allowlisted, enumerated set — never "skip anything that looks empty".
  */
-export function discoverPackages(repoRoot: string): {
+export function discoverPackages(
+  repoRoot: string,
+  host: Platform,
+): {
   inScope: DiscoveredPackage[];
   skipped: SkippedPackage[];
 } {
@@ -232,6 +234,7 @@ export function discoverPackages(repoRoot: string): {
       name?: string;
       private?: boolean;
       pi?: { extensions?: string[] };
+      omp?: { extensions?: string[] };
     };
     const name = pj.name ?? dir;
     if (pj.private) {
@@ -241,10 +244,13 @@ export function discoverPackages(repoRoot: string): {
     // Published library, not an extension. Enumerated so a new non-extension
     // package still fails this gate until it is added here on purpose.
     if (dir === "agent-files") {
-      skipped.push({ dir, name, reason: "library (no pi.extensions)" });
+      skipped.push({ dir, name, reason: "library (no extensions)" });
       continue;
     }
-    const exts = pj.pi?.extensions ?? [];
+    const exts =
+      host === "oh-my-pi"
+        ? (pj.omp?.extensions ?? pj.pi?.extensions ?? [])
+        : (pj.pi?.extensions ?? []);
     const paths = exts.map((e) => resolve(abs, e));
     inScope.push({ dir, name, paths });
   }
@@ -419,6 +425,10 @@ export interface RunOptions {
   loadExtensions: (paths: string[], cwd: string) => Promise<LoadResult>;
   /** Import the module at `absPath` and capture its registered providers. */
   invokeFactory: (absPath: string) => Promise<string[]>;
+  /** Restrict the run to this single package (current-host single-package checks). */
+  packageName?: string;
+  /** Legacy OMP before the TUI migration (prompt-enhancer is covered elsewhere). */
+  legacyOmp?: boolean;
 }
 
 function matchExt(exts: LoadedExt[], dir: string): LoadedExt | undefined {
@@ -440,7 +450,7 @@ export async function runHarness(opts: RunOptions): Promise<number> {
   }
   console.log("op ABSENT (good)");
 
-  const { inScope, skipped } = discoverPackages(repoRoot);
+  const { inScope, skipped } = discoverPackages(repoRoot, platform);
   for (const s of skipped) {
     console.log(`SKIP: packages/${s.dir} (${s.name}) — ${s.reason}`);
   }
@@ -450,15 +460,27 @@ export async function runHarness(opts: RunOptions): Promise<number> {
     for (const error of compat.errors) console.error(`FAIL: ${error}`);
     return 1;
   }
-  const { run, hostSkipped } = partitionForHost(inScope, platform, compat.exceptions);
+  const { run: compatible, hostSkipped } = partitionForHost(inScope, platform, compat.exceptions);
   for (const s of hostSkipped) {
     console.log(`SKIP: packages/${s.dir} (${s.name}) — incompatible with ${s.host}: ${s.reason}`);
   }
-  const hostRun = validateHostRun(run);
+  const hostRun = validateHostRun(compatible);
   if (!hostRun.ok) {
     console.error(`FAIL: ${hostRun.error}`);
     return 1;
   }
+
+  const run = compatible.filter((pkg) =>
+    opts.packageName
+      ? pkg.dir === opts.packageName
+      : !opts.legacyOmp || pkg.dir !== "prompt-enhancer",
+  );
+  if (run.length === 0) {
+    console.error("FAIL: no compatible extension matched the requested smoke check");
+    return 1;
+  }
+  if (opts.legacyOmp && !opts.packageName)
+    console.log("SKIP: packages/prompt-enhancer — covered by the current OMP smoke check");
 
   const allPaths = run.flatMap((p) => p.paths);
   const result = await opts.loadExtensions(allPaths, cwd);
