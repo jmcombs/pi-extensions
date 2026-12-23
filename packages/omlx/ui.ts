@@ -51,9 +51,7 @@ export interface OmlxProgress {
 }
 
 export type OmlxManagerAction =
-  | { type: "model"; model: OmlxStatusRow }
-  | { type: "download" }
-  | { type: "close" };
+  { type: "model"; model: OmlxStatusRow } | { type: "download" } | { type: "close" };
 
 interface ProgressState extends OmlxProgress {
   title: string;
