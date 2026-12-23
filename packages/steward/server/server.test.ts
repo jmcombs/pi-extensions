@@ -14,6 +14,7 @@ import type { StewardDataSource } from "../core/source.js";
 import type { LogLine, LogStreamStatus, Snapshot } from "../core/types.js";
 import { assertTypeStripping } from "./assets.js";
 import { createStewardServer, type StewardServer } from "./index.js";
+import { SERVICE_ID_HEADER, SERVICE_PATH, SERVICE_STOP_PATH } from "./shared-service.js";
 
 const PACKAGE_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -775,5 +776,49 @@ describe("the service status chip", () => {
     // The row and its 13px margin are the 49px this change reclaims; a rule left
     // behind is how a deleted element quietly comes back.
     expect(stylesheet()).not.toContain(".service__status-row");
+  });
+});
+
+describe("the shared-service routes", () => {
+  const ID = "the-recorded-id";
+
+  async function bootShared(): Promise<{ url: string; source: StubSource }> {
+    const source = idleSource(0);
+    const server = createStewardServer({ port: 0, source, serviceId: ID });
+    started.push(server);
+    return { url: await server.start(), source };
+  }
+
+  it("refuses a read or a stop that does not carry the service's id", async () => {
+    const { url } = await bootShared();
+
+    expect((await fetch(`${url}${SERVICE_PATH}`)).status).toBe(403);
+    const stop = await fetch(`${url}${SERVICE_STOP_PATH}`, {
+      method: "POST",
+      headers: { [SERVICE_ID_HEADER]: "another-id" },
+    });
+    expect(stop.status).toBe(403);
+    expect((await fetch(url)).status).toBe(200);
+  });
+
+  it("reads the machine once for every status bar that asks", async () => {
+    const { url, source } = await bootShared();
+    let reads = 0;
+    const snapshot = source.snapshot.bind(source);
+    source.snapshot = () => {
+      reads += 1;
+      return snapshot();
+    };
+
+    const replies = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        fetch(`${url}${SERVICE_PATH}`, { headers: { [SERVICE_ID_HEADER]: ID } }),
+      ),
+    );
+
+    for (const reply of replies) {
+      expect((await reply.json()) as unknown).toMatchObject({ snapshot: { models: [] } });
+    }
+    expect(reads).toBe(1);
   });
 });

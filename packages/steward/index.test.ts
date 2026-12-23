@@ -173,14 +173,18 @@ beforeEach(() => {
   realPath = process.env.PATH;
   process.env.PATH = emptyDir;
   process.env.STEWARD_PORT = "0";
+  // The service is shared by the whole machine, so without this a test would
+  // find, and stop, the operator's own.
+  process.env.STEWARD_CONFIG = path.join(emptyDir, "steward.json");
 });
 
 afterEach(async () => {
-  // The module holds one server for the whole process, so every test hands it
-  // back before the next one asks for it.
+  // There is one service per config directory, so every test stops it before the
+  // next one asks for it.
   await load().run("steward_stop");
   process.env.PATH = realPath;
   delete process.env.STEWARD_PORT;
+  delete process.env.STEWARD_CONFIG;
 });
 
 describe("@jmcombs/pi-steward", () => {
@@ -200,7 +204,7 @@ describe("@jmcombs/pi-steward", () => {
     expect(log.tools).toEqual([]);
   });
 
-  it("hooks session shutdown so the dashboard server does not outlive the session", () => {
+  it("hooks session shutdown so the dashboard server does not outlive the process", () => {
     const { log } = load();
 
     expect(log.events).toEqual(["session_start", "turn_start", "turn_end", "session_shutdown"]);

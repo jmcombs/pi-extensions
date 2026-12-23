@@ -187,7 +187,7 @@ export const EXPECTED: Record<string, Expected> = {
   steward: {
     commands: ["steward_start", "steward_dashboard", "steward_stop", "steward_initialize"],
     handlers: ["session_start", "turn_start", "turn_end", "session_shutdown"],
-    note: "four steward_* commands; the turn handlers only repaint the status widget, and the dashboard server still starts on demand",
+    note: "four steward_* commands; the turn handlers only repaint the status widget, and the shared dashboard service still starts on demand",
   },
   "tavily-search": {
     tools: ["tavily_search"],
