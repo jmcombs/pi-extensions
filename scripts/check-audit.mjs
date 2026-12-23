@@ -23,11 +23,11 @@ import { isExpired } from "./exception-expiry.mjs";
 /** @type {{id: string, package: string, reason: string, expires: string}[]} */
 const ALLOWLIST = [
   {
-    id: "GHSA-3924-r96c-gp9w",
-    package: "minimatch",
+    id: "GHSA-rfgr-cjwv-66j6",
+    package: "semver",
     reason:
-      "Pinned inside @earendil-works/pi-coding-agent's shrinkwrap at 11.0.9. Root overrides do not reach it. Two-week hold from 2026-12-05.",
-    expires: "2026-12-19",
+      "@earendil-works/pi-coding-agent 1.11.0 pins semver at 7.8.5; patched in 7.8.6. Waiting for an upstream release. Two-week hold from 2026-12-23.",
+    expires: "2027-01-06",
   },
 ];
 

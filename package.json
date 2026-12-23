@@ -47,23 +47,20 @@
   "engines": {
     "node": ">=22.19.0"
   },
-  "overrides": {
-    "undici": "8.12.3"
-  },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.10",
+    "@biomejs/biome": "^2.6.11",
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
-    "@earendil-works/pi-ai": "^1.8.0",
-    "@earendil-works/pi-coding-agent": "^1.8.0",
-    "@earendil-works/pi-schema": "^1.8.0",
-    "@earendil-works/pi-tui": "^1.8.0",
+    "@earendil-works/pi-ai": "^1.11.0",
+    "@earendil-works/pi-coding-agent": "^1.11.0",
+    "@earendil-works/pi-schema": "^1.11.0",
+    "@earendil-works/pi-tui": "^1.11.0",
     "@secretlint/secretlint-rule-preset-recommend": "^13.1.0",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "husky": "^9.1.7",
     "secretlint": "^14.1.0",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
 }
