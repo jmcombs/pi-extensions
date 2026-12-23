@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/jmcombs/pi-extensions/compare/steward/v2.0.0...steward/v2.1.0) (2026-12-23)
+
+
+### Features
+
+* **steward:** share one dashboard service across all Pi sessions ([#445](https://github.com/jmcombs/pi-extensions/issues/445)) ([5987845](https://github.com/jmcombs/pi-extensions/commit/59878453f0f0109532efc5ca588d8f481637add0))
+
 ## [2.0.0](https://github.com/jmcombs/pi-extensions/compare/steward/v1.1.0...steward/v2.0.0) (2026-11-04)
 
 
