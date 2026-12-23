@@ -12,16 +12,24 @@
  */
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
 import { createDisconnectedSource } from "../core/disconnected-source.js";
 import type { StewardDataSource } from "../core/source.js";
+import type { Snapshot } from "../core/types.js";
 import { handleApiRequest } from "./api.js";
 import { assertTypeStripping, readAsset } from "./assets.js";
+import { SERVICE_ID_HEADER, SERVICE_PATH, SERVICE_STOP_PATH } from "./shared-service.js";
 
 /** The port Steward asks for unless told otherwise. */
 export const DEFAULT_PORT = 8788;
 
 /** Loopback only, deliberately: see the module comment. */
 const HOST = "127.0.0.1";
+
+/** One read serves every Pi session's status bar that asks within this window. */
+const SHARED_SNAPSHOT_MS = 2000;
+/** How long a status bar waits for a fresh read before it gets the previous one. */
+const SHARED_SNAPSHOT_WAIT_MS = 1000;
 
 export interface StewardServerOptions {
   /** Port to bind. `0` picks a free one, which {@link StewardServer.port} reports. */
@@ -33,6 +41,12 @@ export interface StewardServerOptions {
    * closes the source when it stops, and when a start fails.
    */
   source?: StewardDataSource;
+  /**
+   * Makes this the machine's shared service: other Pi sessions that present
+   * this id can read its state and stop it. See `./shared-service.ts`. Without
+   * it those two routes do not exist.
+   */
+  serviceId?: string;
 }
 
 export interface StewardServer {
@@ -87,6 +101,76 @@ export function createStewardServer(options: StewardServerOptions = {}): Steward
   let starting: Promise<string> | null = null;
   let stopping: Promise<void> | null = null;
 
+  let latest: Snapshot | null = null;
+  let latestAt = 0;
+  let reading: Promise<void> | null = null;
+
+  /**
+   * The snapshot every session's status bar shares. A read costs requests to
+   * `llama-server` and a process lookup, so it must not be multiplied by the
+   * number of open sessions — and a slow `llama-server` must not make a healthy
+   * dashboard look hung, so a late read is answered with the one before it.
+   */
+  async function sharedSnapshot(active: StewardDataSource): Promise<Snapshot | null> {
+    if (reading === null && Date.now() - latestAt >= SHARED_SNAPSHOT_MS) {
+      reading = active
+        .snapshot()
+        .then(
+          (snapshot) => {
+            latest = snapshot;
+          },
+          () => {
+            latest = null;
+          },
+        )
+        .finally(() => {
+          latestAt = Date.now();
+          reading = null;
+        });
+    }
+    if (reading !== null) {
+      await Promise.race([reading, delay(SHARED_SNAPSHOT_WAIT_MS, undefined, { ref: false })]);
+    }
+    return latest;
+  }
+
+  /** Answers the shared-service routes. `false` when the request is not one of them. */
+  async function handleServiceRequest(
+    req: IncomingMessage,
+    res: ServerResponse,
+    active: StewardDataSource,
+    pathname: string,
+  ): Promise<boolean> {
+    if (options.serviceId === undefined) return false;
+    const isRead = req.method === "GET" && pathname === SERVICE_PATH;
+    const isStop = req.method === "POST" && pathname === SERVICE_STOP_PATH;
+    if (!isRead && !isStop) return false;
+
+    if (req.headers[SERVICE_ID_HEADER] !== options.serviceId) {
+      sendPlain(res, 403, "Not this Steward service\n");
+      return true;
+    }
+    if (isRead) {
+      const body = JSON.stringify({ snapshot: await sharedSnapshot(active) });
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Length": Buffer.byteLength(body),
+        "Cache-Control": "no-store",
+      });
+      res.end(body);
+      return true;
+    }
+    // Stopping closes every connection, this one included, so the answer has to
+    // be out first. The caller then watches the port to see the stop finish.
+    res.once("close", () => {
+      stop().catch((error: unknown) => {
+        console.error(`[steward] stop failed: ${String(error)}`);
+      });
+    });
+    sendPlain(res, 202, "Stopping\n");
+    return true;
+  }
+
   async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     // Requests only arrive between a resolved start and a stop, so the source
     // is there — but a stop that lands mid-request must not be a crash.
@@ -99,6 +183,7 @@ export function createStewardServer(options: StewardServerOptions = {}): Steward
     // The base is a formality: only the path and query of `req.url` are real.
     const { pathname } = new URL(req.url ?? "/", `http://${HOST}`);
 
+    if (await handleServiceRequest(req, res, active, pathname)) return;
     if (await handleApiRequest(req, res, active, pathname)) return;
 
     if (req.method === "GET") {
@@ -174,6 +259,20 @@ export function createStewardServer(options: StewardServerOptions = {}): Steward
     });
   }
 
+  function stop(): Promise<void> {
+    if (stopping !== null) return stopping;
+    spent = true;
+    const pending = starting;
+    const attempt = (async () => {
+      // A stop that lands mid-start must wait for the socket the start is
+      // about to bind, or it would close nothing and leave it listening.
+      if (pending !== null) await pending.catch(() => undefined);
+      await release();
+    })();
+    stopping = attempt;
+    return attempt;
+  }
+
   return {
     get url(): string | null {
       return boundUrl;
@@ -211,18 +310,6 @@ export function createStewardServer(options: StewardServerOptions = {}): Steward
       return attempt;
     },
 
-    stop(): Promise<void> {
-      if (stopping !== null) return stopping;
-      spent = true;
-      const pending = starting;
-      const attempt = (async () => {
-        // A stop that lands mid-start must wait for the socket the start is
-        // about to bind, or it would close nothing and leave it listening.
-        if (pending !== null) await pending.catch(() => undefined);
-        await release();
-      })();
-      stopping = attempt;
-      return attempt;
-    },
+    stop,
   };
 }

@@ -65,17 +65,29 @@ Start Pi, then:
 /steward_dashboard      3. open it in your browser
 ```
 
-That is the whole path. Step 1 is once per machine; steps 2 and 3 are once per session — and
-`/steward_dashboard` starts the service for you, so you can skip straight to it.
+That is the whole path. Step 1 is once per machine, and step 2 covers every Pi session you have
+open. `/steward_dashboard` starts the service for you, so you can skip straight to it.
 
 ## Commands
 
 | Command               | What it does                                                                                                                                                                                                                  |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/steward_initialize` | Connects this machine to Steward. Works out how `llama-server` runs here, proposes the changes it needs, and writes `steward.json` — **asking before every change**. Run once per machine, or again whenever the setup moves. |
-| `/steward_start`      | Starts the dashboard service on `127.0.0.1:8788` for this session. Prints the URL and opens nothing — useful on a headless box, or when you only want the status bar.                                                         |
+| `/steward_start`      | Starts the dashboard service on `127.0.0.1:8788`, shared by every Pi session. Prints the URL and opens nothing — useful on a headless box, or when you only want the status bar.                                              |
 | `/steward_dashboard`  | Opens the dashboard in your browser, starting the service first if it is not already running.                                                                                                                                 |
-| `/steward_stop`       | Stops the dashboard service. It also stops on its own when the Pi session ends.                                                                                                                                               |
+| `/steward_stop`       | Stops the dashboard service, whichever Pi session started it.                                                                                                                                                                 |
+
+### One service, every session
+
+There is one dashboard service per machine, not one per Pi session. Start or stop it from any
+session, and the status bar in the others follows within a few seconds.
+
+- The service runs inside one of your Pi sessions. If that session closes, another open one takes
+  over at the same address, so an open browser tab reconnects.
+- When the last Pi session closes, the service stops. It stays stopped until you start it again.
+- `/steward_stop` stops the dashboard, not `llama-server`. Use the dashboard's own Stop button for
+  that.
+- Sessions still running Steward 2.0.0 or earlier do not take part. Restart them after upgrading.
 
 ## The status bar
 
@@ -92,7 +104,7 @@ state** first, with `llama.cpp` as detail.
   dashboard still opens, and Start is there if you recorded one.
 - **Not read yet** — Steward is up but has not completed a read. Deliberately its own colour: an
   absent reading is not a healthy one.
-- **Dashboard not running** — no `/steward_start` yet, or you stopped it. Nothing is said about
+- **Dashboard not running** — nobody has started it, or it was stopped, in any session. Nothing is said about
   `llama.cpp`, because Steward is not watching it.
 - **Pointed elsewhere** — Pi is dialling a different address than the server Steward watches, so
   chat fails while everything else looks healthy. The bar names the fix.
@@ -100,8 +112,8 @@ state** first, with `llama.cpp` as detail.
 Three colours, and only three: **green** started, **red** stopped, **orange** running but something
 needs a person.
 
-It refreshes while the dashboard is up, and reads the same data the dashboard does — no extra
-connection to your server.
+It refreshes every few seconds, and reads the same data the dashboard does — no extra connection
+to your server from each session.
 
 ## Configuration
 
@@ -112,6 +124,8 @@ run together, then hands you a plan to approve. Nothing is applied before you sa
 It writes `~/.config/steward/steward.json` at mode `0600` — the collector, the log path, the base
 URL, the service commands, and a consent hash for every command Steward may run. Steward ignores
 that file if it is not owned by you or is world-writable, because it is a code-execution surface.
+
+While the service runs, `service.json` beside it records where, so every session can find it.
 
 ### Environment variables
 
