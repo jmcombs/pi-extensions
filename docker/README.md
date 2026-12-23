@@ -58,7 +58,8 @@ docker run --rm pi-ext-interactive:latest        # or: npm run validate:extensio
 # SKIP: packages/omlx (@jmcombs/pi-omlx) — incompatible with oh-my-pi: <reason>
 # PASS oh-my-pi 1password: tools[bash,1p_diagnose] handlers[session_start,!user_bash]
 # … (user_bash is pi-only: asserted ABSENT on oh-my-pi, shown as !user_bash) …
-# OHMYPI-SMOKE: platform=oh-my-pi omp-version=omp/17.0.5 packages=10 pass=10 fail=0 skipped=2 hostSkipped=1
+# SKIP: packages/prompt-enhancer — covered by the current OMP smoke check
+# OHMYPI-SMOKE: platform=oh-my-pi omp-version=omp/17.0.5 packages=9 pass=9 fail=0 skipped=2 hostSkipped=1
 ```
 
 Each smoke drives that agent's **own** real extension loader (not a stub) and both
@@ -124,4 +125,7 @@ The fix is **in the product, not the container**: `@jmcombs/pi-1password` access
 `user_bash` hook only when the member is present. A missing member is then `undefined`
 at runtime instead of a link error, so the module loads on omp's shim unmodified. On
 real pi the member exists, the hook registers, and `!`-injection is unchanged. The
-image installs **stock omp** (pinned `17.0.5`) with **no shim patch**.
+image installs **stock omp** (pinned `17.0.5`) with **no shim patch**. The
+Docker rig keeps the pre-migration host so legacy extensions stay exercised; the
+Prompt Enhancer is verified separately on current OMP by the runner-native
+workflow.

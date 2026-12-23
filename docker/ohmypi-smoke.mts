@@ -46,6 +46,8 @@ const code = await runHarness({
   repoRoot,
   cwd: repoRoot,
   summaryPrefix: "OHMYPI-SMOKE:",
+  packageName: process.env.OMP_SMOKE_PACKAGE,
+  legacyOmp: process.env.OMP_SMOKE_LEGACY === "1",
   extra: { "omp-version": process.env.OMP_VERSION ?? "unknown" },
   loadExtensions: (paths, dir) => loadExtensions(paths, dir),
   invokeFactory: async (absPath) => {
