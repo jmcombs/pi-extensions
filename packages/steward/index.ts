@@ -9,10 +9,12 @@
  *
  * This file is the extension's entry point. Pi loads it via jiti, so
  * TypeScript works without a build step. `/steward_start` brings up a loopback
- * server for the session, `/steward_dashboard` opens it in a browser (starting it
- * if needed), and `/steward_stop` shuts it down — as does the end of the session.
- * `/steward_initialize` connects the machine in the first place. `STEWARD_PORT` chooses the port; a port that
- * is already taken costs an ephemeral one, not the dashboard.
+ * server, `/steward_dashboard` opens it in a browser (starting it if needed), and
+ * `/steward_stop` shuts it down. There is one server for the whole machine: any
+ * Pi session can start or stop it, and every session's status bar shows the same
+ * state. `/steward_initialize` connects the machine in the first place.
+ * `STEWARD_PORT` chooses the port; a port that is already taken costs an
+ * ephemeral one, not the dashboard.
  *
  * See:
  *   - CONTRIBUTING.md (project conventions)
@@ -21,6 +23,7 @@
  */
 
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ConnectionContext } from "./core/llama-connection.js";
 import type { StewardDataSource } from "./core/source.js";
@@ -33,25 +36,17 @@ import { buildInitPrompt, setupScriptPath } from "./setup/init-prompt.js";
  */
 const PORT_VARIABLE = "STEWARD_PORT";
 
-/** The dashboard is per-session: one server, started on first use. */
+/**
+ * The server, when THIS process is the one running it. Never the answer to "is
+ * Steward up?" — another session may be running it, so that question goes to
+ * `./server/shared-service.ts`.
+ */
 let server: StewardServer | null = null;
 /**
- * The source that server is polling.
- *
- * The widget reads this rather than building its own. It used to construct a
- * whole `LlamaSource` — including a `createConfigWiring()` file watcher — on
- * every refresh and close it again, which is expensive enough that it could not
- * be put on a timer, and which is why the widget only updated at turn
- * boundaries: unload a model in the dashboard and the bar kept its old count
- * until you typed something. Sharing the running source costs nothing and is
- * exactly as fresh as the dashboard itself.
- */
-let liveSource: StewardDataSource | null = null;
-/**
- * Starts and stops run one at a time on this chain. Two quick `/steward_start`
- * invocations then share one server rather than binding twice, and a
- * `/steward_stop` or a session shutdown that lands mid-start stops the server
- * that start produced instead of missing it.
+ * This process's starts and stops run one at a time on this chain, so a session
+ * shutdown that lands mid-start stops the server that start produced instead of
+ * missing it. The lock in `./server/shared-service.ts` does the same job between
+ * processes.
  */
 let queue: Promise<void> = Promise.resolve();
 
@@ -101,8 +96,6 @@ interface Dashboard {
 
 interface Launched extends Dashboard {
   instance: StewardServer;
-  /** The source the server is polling, so the widget can read the same one. */
-  source: StewardDataSource | undefined;
 }
 
 /** Builds one fresh source, or `undefined` to let the server use its mock. */
@@ -195,34 +188,31 @@ async function providerUrlOnDisk(): Promise<string | null> {
   }
 }
 
-async function launch(makeSource?: SourceFactory): Promise<Launched> {
+async function launch(
+  makeSource: SourceFactory | undefined,
+  serviceId: string,
+  port: number | null,
+): Promise<Launched> {
   // Imported lazily so loading the extension costs nothing until the dashboard
   // is actually asked for.
   const { createStewardServer, DEFAULT_PORT } = await import("./server/index.js");
-  const preferred = configuredPort() ?? DEFAULT_PORT;
+  const preferred = port ?? configuredPort() ?? DEFAULT_PORT;
 
   // A fresh source per attempt: a start that fails to bind closes the source it
   // was given, so the fallback attempt must not be handed a spent one.
-  const firstSource = makeSource?.();
-  const first = createStewardServer({ port: preferred, source: firstSource });
+  const first = createStewardServer({ port: preferred, source: makeSource?.(), serviceId });
   try {
-    return { instance: first, url: await first.start(), displaced: null, source: firstSource };
+    return { instance: first, url: await first.start(), displaced: null };
   } catch (error) {
     if (!isAddressInUse(error)) throw error;
   }
 
-  // A particular port is a convenience, not a requirement: a second Pi session
-  // or a dev server left running holds it far more often than anything is
-  // actually wrong, and the operator gets a URL either way.
-  const fallbackSource = makeSource?.();
-  const fallback = createStewardServer({ port: 0, source: fallbackSource });
+  // A particular port is a convenience, not a requirement: a dev server left
+  // running holds it far more often than anything is actually wrong, and the
+  // operator gets a URL either way.
+  const fallback = createStewardServer({ port: 0, source: makeSource?.(), serviceId });
   try {
-    return {
-      instance: fallback,
-      url: await fallback.start(),
-      displaced: preferred,
-      source: fallbackSource,
-    };
+    return { instance: fallback, url: await fallback.start(), displaced: preferred };
   } catch (error) {
     throw new Error(
       `port ${preferred} is in use and no other port could be bound (${describe(error)})`,
@@ -230,31 +220,90 @@ async function launch(makeSource?: SourceFactory): Promise<Launched> {
   }
 }
 
-function ensureServer(ctx: ConnectionContext): Promise<Dashboard> {
-  return enqueue(async () => {
-    const running = server;
-    if (running !== null && running.url !== null) return { url: running.url, displaced: null };
+/**
+ * Runs the service in this process and records it for the other sessions. Call
+ * with the service lock held and only once nothing else is running it.
+ */
+async function hostService(ctx: ConnectionContext, port: number | null): Promise<Dashboard> {
+  const { writeServiceRecord } = await import("./server/shared-service.js");
+  // Only reachable with a server still up if its record was deleted by hand.
+  // Stopping one that is already stopped does nothing.
+  await server?.stop();
+  const id = randomUUID();
+  const launched = await launch(await sourceFactory(ctx), id, port);
+  server = launched.instance;
+  try {
+    writeServiceRecord({ id, url: launched.url, pid: process.pid });
+  } catch (error) {
+    // A server the other sessions cannot find is the state this all prevents.
+    await launched.instance.stop();
+    throw error;
+  }
+  return { url: launched.url, displaced: launched.displaced };
+}
 
-    // Resolve the source inside the queued step, not before it: enqueueing must
-    // stay synchronous so a concurrent `/steward_stop` chains behind this start
-    // rather than racing ahead of it.
-    const launched = await launch(await sourceFactory(ctx));
-    server = launched.instance;
-    liveSource = launched.source ?? null;
-    return { url: launched.url, displaced: launched.displaced };
+/** The one service, started here if no session is running it. */
+function ensureService(ctx: ConnectionContext): Promise<Dashboard> {
+  return enqueue(async () => {
+    const { probeService, readServiceRecord, withServiceLock } = await import(
+      "./server/shared-service.js"
+    );
+    return withServiceLock(async () => {
+      const record = readServiceRecord();
+      const state = record === null ? "down" : (await probeService(record)).state;
+      if (record === null || state === "down") return hostService(ctx, null);
+      if (state === "unresponsive") {
+        throw new Error(`the service at ${record.url} (pid ${record.pid}) did not respond`);
+      }
+      return { url: record.url, displaced: null };
+    });
   });
 }
 
-/** Resolves `true` when there was a server to stop, `false` when there was not. */
-function stopServer(): Promise<boolean> {
+/**
+ * Picks the service up after the session running it went away, on the same port
+ * so an open browser tab reconnects. Does nothing if it was stopped on purpose,
+ * or if another session got there first.
+ */
+function resumeService(ctx: ConnectionContext, abandoned: () => boolean): Promise<void> {
   return enqueue(async () => {
-    const instance = server;
-    server = null;
-    liveSource = null;
-    if (instance === null) return false;
-    await instance.stop();
-    return true;
+    const { probeService, readServiceRecord, withServiceLock } = await import(
+      "./server/shared-service.js"
+    );
+    await withServiceLock(async () => {
+      const record = readServiceRecord();
+      if (record === null || (await probeService(record)).state !== "down") return;
+      if (abandoned()) return;
+      await hostService(ctx, Number(new URL(record.url).port));
+    });
   });
+}
+
+/**
+ * Stops the one service, whichever session is running it. Resolves `true` when
+ * there was one to stop, `false` when there was not.
+ */
+function stopService(): Promise<boolean> {
+  return enqueue(async () => {
+    const { clearServiceRecord, readServiceRecord, requestServiceStop, withServiceLock } =
+      await import("./server/shared-service.js");
+    return withServiceLock(async () => {
+      const record = readServiceRecord();
+      const stoppedHere = await stopHosting();
+      const stoppedElsewhere = record !== null && (await requestServiceStop(record));
+      clearServiceRecord();
+      return stoppedHere || stoppedElsewhere;
+    });
+  });
+}
+
+/** Stops the server only if this process is running it. */
+async function stopHosting(): Promise<boolean> {
+  const instance = server;
+  server = null;
+  if (instance === null || instance.url === null) return false;
+  await instance.stop();
+  return true;
 }
 
 /** Hands the URL to the platform's opener. Rejects if the opener cannot run. */
@@ -281,11 +330,11 @@ export default function (pi: ExtensionAPI): void {
   // use for a browser, and someone whose tab is closed should not have to stop
   // and restart the server to get it back.
   pi.registerCommand("steward_start", {
-    description: "Start the Steward dashboard service.",
+    description: "Start the Steward dashboard service, shared by every Pi session.",
     handler: async (_args, ctx) => {
       let dashboard: Dashboard;
       try {
-        dashboard = await ensureServer(ctx);
+        dashboard = await ensureService(ctx);
       } catch (error) {
         ctx.ui.notify(`Steward could not start: ${describe(error)}`, "error");
         return;
@@ -296,7 +345,7 @@ export default function (pi: ExtensionAPI): void {
           : `Steward is serving at ${dashboard.url} — port ${dashboard.displaced} was already in use`;
       ctx.ui.notify(`${where}. Open it with /steward_dashboard.`, "info");
       void refreshWidget(ctx);
-      trackDashboard(ctx);
+      trackService(ctx);
     },
   });
 
@@ -305,7 +354,7 @@ export default function (pi: ExtensionAPI): void {
     handler: async (_args, ctx) => {
       let dashboard: Dashboard;
       try {
-        dashboard = await ensureServer(ctx);
+        dashboard = await ensureService(ctx);
       } catch (error) {
         ctx.ui.notify(`Steward could not start: ${describe(error)}`, "error");
         return;
@@ -321,7 +370,7 @@ export default function (pi: ExtensionAPI): void {
       try {
         await openInBrowser(dashboard.url);
         void refreshWidget(ctx);
-        trackDashboard(ctx);
+        trackService(ctx);
       } catch (error) {
         ctx.ui.notify(`Steward could not open a browser (${describe(error)})`, "warning");
       }
@@ -329,15 +378,14 @@ export default function (pi: ExtensionAPI): void {
   });
 
   pi.registerCommand("steward_stop", {
-    description: "Stop the Steward dashboard server.",
+    description: "Stop the Steward dashboard service, whichever Pi session started it.",
     handler: async (_args, ctx) => {
       try {
         // Asked inside the queue, not before it: a start still in flight owns
         // a server this stop is responsible for, and the answer is only true
         // once that start has settled.
-        const stopped = await stopServer();
+        const stopped = await stopService();
         ctx.ui.notify(stopped ? "Steward stopped." : "Steward is not running.", "info");
-        stopTracking();
         void refreshWidget(ctx);
       } catch (error) {
         ctx.ui.notify(`Steward could not stop cleanly: ${describe(error)}`, "warning");
@@ -373,21 +421,14 @@ export default function (pi: ExtensionAPI): void {
   });
 
   /**
-   * Polls while the dashboard is up, and only while it is up. A timer that runs
-   * with no dashboard would probe a machine nobody is watching; one that never
-   * runs leaves the bar frozen at whatever was true when you last typed — unload
-   * a model and it kept saying 1/10 until the next turn.
+   * Re-reads the shared state for as long as the session lives, because another
+   * session can start or stop the service at any time. While it is stopped this
+   * is one small file read; while it is up, one loopback request that all
+   * sessions share the answer to.
    */
-  const trackDashboard = (ctx: ExtensionContext): void => {
+  const trackService = (ctx: ExtensionContext): void => {
     if (widgetTimer !== null) return;
-    widgetTimer = setInterval(() => {
-      if (server === null) {
-        stopTracking();
-        void refreshWidget(ctx);
-        return;
-      }
-      void refreshWidget(ctx);
-    }, WIDGET_POLL_MS);
+    widgetTimer = setInterval(() => void refreshWidget(ctx), WIDGET_POLL_MS);
     widgetTimer.unref?.();
   };
 
@@ -397,40 +438,58 @@ export default function (pi: ExtensionAPI): void {
     widgetTimer = null;
   };
 
-  // The footer chip. Refreshed at the two moments the operator's eyes are on it
-  // — session start, and the end of each turn — rather than on a timer: a timer
-  // probes a machine nobody is looking at and can repaint mid-stream. A reading
-  // that is a turn old is fine; one that costs a permanent poll is not.
+  // The footer chip. Refreshed on the timer above, and at once at the moments the
+  // operator's eyes are on it: session start, and around each turn.
   //
   // Guarded on `hasUI` and on the method itself: Pi runs headless, and oh-my-pi
   // ships a subset shim, so the commands must keep working with no chip.
   const STATUS_WIDGET_KEY = "steward-status";
   /**
-   * How often the bar re-reads while the dashboard is up. Slower than the
-   * dashboard's own poll — a status bar does not need per-second resolution —
-   * and it costs one snapshot off the source the server already holds, so there
-   * is no second connection and no second collector.
+   * How often the bar re-reads, and so how far behind another session's start or
+   * stop it can be. Slower than the dashboard's own poll: a status bar does not
+   * need per-second resolution.
    */
   const WIDGET_POLL_MS = 4000;
   let widgetInFlight = false;
   let lastWidgetLine: string | null = null;
   let widgetTimer: ReturnType<typeof setInterval> | null = null;
+  /** Set at session shutdown, after which this instance must not start anything. */
+  let closed = false;
+  /**
+   * Whether this session has seen the service up since it was last stopped. Only
+   * then may it resume one that vanished: a record left by a crash last week is
+   * not a reason for a new session to start a dashboard nobody asked for.
+   */
+  let sawService = false;
   const refreshWidget = async (ctx: ExtensionContext): Promise<void> => {
     // Feature-detected, not gated on `hasUI`. `session_start` is emitted from
     // `bindExtensions` during startup, when the TUI may not have come up yet and
     // `hasUI` is still false — gating on it meant the chip did not appear until
     // the first turn ended. Setting a status headless is harmless: nothing
     // renders it.
-    if (typeof ctx.ui?.setWidget !== "function") return;
     if (widgetInFlight) return;
     widgetInFlight = true;
     try {
+      // Inside the `try`: a context whose session was replaced throws on access.
+      if (typeof ctx.ui?.setWidget !== "function") return;
       const { formatStatusWidget, resolveGlyph } = await import("./core/status-widget.js");
       const { readStewardConfig } = await import("./server/steward-config.js");
       const glyph = resolveGlyph(process.env);
 
-      // Steward's own state costs nothing: the extension holds the server.
-      const portalUrl = server?.url ?? null;
+      const { probeService, readServiceRecord } = await import("./server/shared-service.js");
+      let service = readServiceRecord();
+      let status = service === null ? null : await probeService(service);
+      if (status === null) sawService = false;
+      else if (status.state !== "down") sawService = true;
+      else if (sawService && !closed && ctx.hasUI) {
+        // The session running it closed without anyone asking for a stop. Only
+        // an interactive session takes over; a one-shot run would drop it again.
+        await resumeService(ctx as unknown as ConnectionContext, () => closed);
+        service = readServiceRecord();
+        status = service === null ? null : await probeService(service);
+      }
+      const portalUrl =
+        service === null || status === null || status.state === "down" ? null : service.url;
       const recorded = readStewardConfig();
       const stewardBaseUrl = recorded?.baseUrl ?? null;
       // Where Pi would send a chat.  when that cannot be established —
@@ -439,13 +498,9 @@ export default function (pi: ExtensionAPI): void {
       const { providerBaseUrlOrNull } = await import("./core/llama-connection.js");
       const providerBaseUrl = await providerBaseUrlOrNull(ctx as unknown as ConnectionContext);
 
-      // Read the source the dashboard is already polling. Only when the
-      // dashboard is up: a stopped Steward has nothing to say about llama.cpp,
-      // and the source belongs to the server.
-      let snapshot = null;
-      if (portalUrl !== null && liveSource !== null) {
-        snapshot = await liveSource.snapshot();
-      }
+      // The service's own reading. A stopped Steward has nothing to say about
+      // llama.cpp.
+      const snapshot = status?.state === "up" ? status.snapshot : null;
 
       // Does the file already say what Steward watches? If so the mismatch is a
       // stale session, not a bad config, and the fix is a restart.
@@ -481,23 +536,33 @@ export default function (pi: ExtensionAPI): void {
   };
 
   // `on` is not part of every host's extension API — oh-my-pi ships a subset
-  // shim — so it is feature-detected rather than assumed. Without it the
-  // server simply outlives the session until the process exits.
+  // shim — so it is feature-detected rather than assumed. Without it a server
+  // this session is running simply outlives it until the process exits.
   if (typeof pi.on === "function") {
+    // No refresh below is awaited: a suspended session running the service must
+    // not hold up this one while the request to it times out.
     pi.on("session_start", async (_event, ctx) => {
-      await refreshWidget(ctx);
+      // `/new`, `/resume`, `/fork` and `/reload` replace this extension inside
+      // one process. A service that process was running went down with the old
+      // instance, and it is this one's to bring back.
+      const { readServiceRecord } = await import("./server/shared-service.js");
+      if (readServiceRecord()?.pid === process.pid) sawService = true;
+      trackService(ctx);
+      void refreshWidget(ctx);
     });
-    // Also on turn START: if the chip missed its first chance at session_start
-    // — a TUI that was not up yet, a probe that lost a race — this is the next
-    // moment the operator looks at the footer, and it costs one loopback read.
-    pi.on("turn_start", async (_event, ctx) => {
-      await refreshWidget(ctx);
+    // Also around each turn, the next moments the operator looks at the footer.
+    pi.on("turn_start", (_event, ctx) => {
+      void refreshWidget(ctx);
     });
-    pi.on("turn_end", async (_event, ctx) => {
-      await refreshWidget(ctx);
+    pi.on("turn_end", (_event, ctx) => {
+      void refreshWidget(ctx);
     });
     pi.on("session_shutdown", async () => {
-      await stopServer();
+      closed = true;
+      stopTracking();
+      // The record stays: this session is leaving, nobody asked for a stop, and
+      // another open session picks the service up.
+      await enqueue(stopHosting);
     });
   }
 }
