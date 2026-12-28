@@ -515,6 +515,13 @@
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/opencode"
   },
   {
+    "name": "OpenSSF Scorecard",
+    "slug": "scorecard",
+    "envVars": ["GITHUB_APP_ID", "GITHUB_APP_INSTALLATION_ID", "GITHUB_APP_KEY_PATH"],
+    "primaryEnvVar": "GITHUB_APP_KEY_PATH",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/scorecard"
+  },
+  {
     "name": "OpenTofu",
     "slug": "tofu",
     "envVars": [],
@@ -655,6 +662,13 @@
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/shodan"
   },
   {
+    "name": "Shopify",
+    "slug": "shopify",
+    "envVars": ["SHOPIFY_CLI_THEME_TOKEN"],
+    "primaryEnvVar": "SHOPIFY_CLI_THEME_TOKEN",
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/shopify"
+  },
+  {
     "name": "Snowflake",
     "slug": "snowflake",
     "envVars": ["SNOWSQL_ACCOUNT", "SNOWSQL_PWD", "SNOWSQL_USER"],
@@ -793,6 +807,13 @@
     "envVars": ["VULTR_API_KEY"],
     "primaryEnvVar": "VULTR_API_KEY",
     "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/vultr"
+  },
+  {
+    "name": "Wiz",
+    "slug": "wiz",
+    "envVars": [],
+    "primaryEnvVar": null,
+    "pageUrl": "https://github.com/1Password/shell-plugins/tree/main/plugins/wiz"
   },
   {
     "name": "xAI Grok",
