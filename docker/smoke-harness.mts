@@ -96,8 +96,8 @@ export interface Expected {
 //
 // Among packages loaded on both hosts, the pi-vs-omp surface differences are
 // 1password's `user_bash` handler (pi-only, feature-detected on
-// `createLocalBashOperations`) and prompt-enhancer's pi-only model/thinking
-// handlers. omlx is not loaded on oh-my-pi.
+// `createLocalBashOperations`) and prompt-enhancer's model/thinking handlers
+// (pi-only) and `session_switch` handler (omp-only). omlx is not loaded on oh-my-pi.
 //
 // | package         | tools                             | commands                                                   | handlers                                                 | shortcuts / providers                 |
 // | --------------- | --------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------- |
@@ -108,7 +108,7 @@ export interface Expected {
 // | headroom        | headroom_retrieve                 | headroom-status, headroom_setup, headroom-stats, headroom-simulate | context, session_start                          | —                                     |
 // | notify          | —                                 | notify                                                     | agent_start, turn_end, tool_execution_start, tool_execution_end, agent_settled | —                   |
 // | omlx            | —                                 | omlx                                                       | —                                                        | provider omlx (stub registerProvider id; registerCommand recorded) |
-// | prompt-enhancer | —                                 | prompt_enhance, prompt_enhance_model, prompt_enhance_thinking, prompt_enhance_revert, prompt_enhance_auto | session_start, session_shutdown, model_select, thinking_level_select, input | shortcuts ctrl+shift+e, ctrl+shift+z  |
+// | prompt-enhancer | —                                 | prompt_enhance, prompt_enhance_model, prompt_enhance_thinking, prompt_enhance_revert, prompt_enhance_auto | session_start, session_shutdown, input; pi: model_select, thinking_level_select; omp: session_switch | shortcuts ctrl+shift+e, ctrl+shift+z  |
 // | relay           | —                                 | —                                                          | —                                                        | providers relay-claude, relay-grok, relay-cursor (via stub) |
 // | steward         | —                                 | steward_start, steward_dashboard, steward_stop, steward_initialize | session_start, turn_start, turn_end, session_shutdown | —                                     |
 // | tavily-search   | tavily_search                     | tavily_setup                                               | —                                                        | —                                     |
@@ -174,9 +174,10 @@ export const EXPECTED: Record<string, Expected> = {
     handlers: {
       both: ["session_start", "session_shutdown", "input"],
       piOnly: ["model_select", "thinking_level_select"],
+      ompOnly: ["session_switch"],
     },
     shortcuts: ["ctrl+shift+e", "ctrl+shift+z"],
-    note: "commands + handlers + shortcuts, no tools; model_select/thinking_level_select handlers pi-only (omp does not publish them)",
+    note: "commands + handlers + shortcuts, no tools; model_select/thinking_level_select are pi events, session_switch is an omp event",
   },
   relay: {
     providers: ["relay-claude", "relay-grok", "relay-cursor"],
@@ -543,7 +544,7 @@ export async function runHarness(opts: RunOptions): Promise<number> {
         .join(" ")}`
     : "";
   console.log(
-    `${summaryPrefix} platform=${platform}${extra} packages=${run.length} pass=${pass} fail=${fail} skipped=${skipped.length} hostSkipped=${hostSkipped.length}`,
+    `${summaryPrefix} platform=${platform}${extra} packages=${run.length} pass=${pass} fail=${fail} skipped=${skipped.length} hostSkipped=${hostSkipped.length} notRun=${compatible.length - run.length}`,
   );
   const ok = fail === 0;
   console.log(`RESULT: ${ok ? "PASS" : "FAILED"}`);

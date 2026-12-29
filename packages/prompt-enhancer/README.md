@@ -157,6 +157,12 @@ are skipped: on those turns you did not ask for a rewrite, so auto-enhance
 stands aside without a word. Naming a file is enough to count as a task, so
 `fix foo.ts` is not skipped.
 
+On Oh My Pi, slash commands, `!` shell, `$ ` Python and queued `->` / `=>`
+messages go straight to OMP. OMP does not say what it is about to run, so a
+request that merely starts like one is sent without a rewrite too: `/tmp is full`,
+or a paste that begins with `!`. Any command other than Prompt Enhancer's own
+also ends a pending review.
+
 `Ctrl+Shift+E` and `/prompt_enhance` enhance a skipped reply anyway. Pressing
 the key is asking for the call, and it is always made — whatever the draft says
 and however short it is. The one thing that stops it is an empty editor, which
@@ -172,6 +178,7 @@ Nothing to enhance (editor is empty).
 | -------------------------------------------- | -------------------------------------- |
 | **Node**                                     | ≥ 22.19.0                              |
 | **[Pi](https://pi.dev)**                     | any recent version                     |
+| **Oh My Pi**                                 | ≥ 19.5.1, instead of Pi                |
 | **A [Nerd Font](https://www.nerdfonts.com)** | for the status bar mark and separators |
 | **A configured model**                       | at least one Pi model with an API key  |
 

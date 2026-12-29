@@ -4,9 +4,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
   ENHANCER_RETRY_BASE_MS,
   ENHANCER_RETRY_LIMIT,
+  type EnhancerCompletion,
   type EnhancerHost,
   registerPromptEnhancer,
 } from "./core.js";
+import { ompInput } from "./omp-input.js";
 import { ompUI } from "./omp-ui.js";
 
 // OMP resolves the compat import to its own pi-ai. This is the host-only
@@ -26,13 +28,18 @@ const { retryTransientCompletion } = piAi as typeof piAi & {
 };
 
 const host: EnhancerHost = {
+  ...ompInput,
   ui: ompUI,
-  // OMP does not emit Pi's model/thinking events; read the live model on render.
-  liveWidget: true,
-  skipBusyInput: true,
   supportedThinking: piAi.getSupportedThinkingLevels,
   clampThinking: piAi.clampThinkingLevel,
-  complete: ({ model, context, auth, signal, thinking, retryCallbacks }) => {
+  complete({
+    model,
+    context,
+    auth,
+    signal,
+    thinking,
+    retryCallbacks,
+  }: EnhancerCompletion): Promise<AssistantMessage> {
     // Let the enhancer own transient retries so each one is visible and cancellable.
     const options = { apiKey: auth.apiKey, headers: auth.headers, signal, maxHttpAttempts: 1 };
     const simpleOptions = {
@@ -52,8 +59,14 @@ const host: EnhancerHost = {
         signal,
         provider: model.provider,
         baseUrl: model.baseUrl,
-        onRetry: ({ attempt, delayMs, errorMessage }) =>
-          retryCallbacks?.onRetryScheduled?.(attempt, ENHANCER_RETRY_LIMIT, delayMs, errorMessage),
+        onRetry: ({ attempt, delayMs, errorMessage }): void => {
+          void retryCallbacks?.onRetryScheduled?.(
+            attempt,
+            ENHANCER_RETRY_LIMIT,
+            delayMs,
+            errorMessage,
+          );
+        },
       },
     );
   },

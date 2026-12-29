@@ -43,4 +43,4 @@ if [ "$RUN_EXIT" -ne 0 ]; then
   exit 1
 fi
 
-echo "PASS: every compatible non-private extension loads + registers its expected surface on pi and stock oh-my-pi (op absent)."
+echo "PASS: every compatible non-private extension loads + registers its expected surface on pi and stock oh-my-pi (op absent). prompt-enhancer is not run on oh-my-pi here; CI checks it on current omp."

@@ -34,12 +34,17 @@ function custom(ctx: ExtensionContext): OmpUI {
   return ctx.ui as unknown as OmpUI;
 }
 
-function keyEvent(data: string) {
+function keyEvent(data: string): ReturnType<typeof decodeKey> {
   return decodeKey(data, { kitty: true, backspaceIsCtrl: false });
 }
 
 const ompUI: EnhancerUI = {
-  pick(ctx, items, initialIndex, saveBinding) {
+  pick(
+    ctx: ExtensionContext,
+    items: EnhancerPickerItem[],
+    initialIndex: number,
+    saveBinding: string,
+  ): Promise<EnhancerPickerChoice | undefined> {
     return custom(ctx).custom<EnhancerPickerChoice | undefined>((ui, theme, keys, done) => {
       const confirm = keys.keysFor("tui.select.confirm");
       const cancel = keys.keysFor("tui.select.cancel");
@@ -62,12 +67,15 @@ const ompUI: EnhancerUI = {
       };
 
       return {
-        handleInput(data) {
+        handleInput(data: string): void {
           const event = keyEvent(data);
           if (event?.kind === "release") return;
           const key = event?.id ?? "";
           const row = filtered[selected];
-          if (cancel.includes(key)) return done(undefined);
+          if (cancel.includes(key)) {
+            done(undefined);
+            return;
+          }
           if (confirm.includes(key) || save.includes(key)) {
             if (row) done({ value: row.value, persist: save.includes(key) });
             return;
@@ -98,7 +106,7 @@ const ompUI: EnhancerUI = {
           }
           ui.requestRender();
         },
-        render(width) {
+        render(width: number): string[] {
           const rows = [
             theme.fg("accent", PICKER_TITLE),
             `Search: ${query.slice(0, cursor)}▏${query.slice(cursor)}`,
@@ -110,9 +118,10 @@ const ompUI: EnhancerUI = {
             Math.min(selected - Math.floor(visible / 2), filtered.length - visible),
           );
           const end = Math.min(start + visible, filtered.length);
-          for (let i = start, item = filtered[i]; item && i < end; item = filtered[++i]) {
-            const line = `${i === selected ? "› " : "  "}${item.label}${item.description ? ` · ${item.description}` : ""}`;
-            rows.push(i === selected ? theme.fg("accent", line) : line);
+          for (const item of filtered.slice(start, end)) {
+            const current = item === filtered[selected];
+            const line = `${current ? "› " : "  "}${item.label}${item.description ? ` · ${item.description}` : ""}`;
+            rows.push(current ? theme.fg("accent", line) : line);
           }
           if (visible < filtered.length)
             rows.push(theme.fg("muted", `(${selected + 1}/${filtered.length})`));
@@ -142,8 +151,8 @@ const ompUI: EnhancerUI = {
         if (!controller.signal.aborted) done(value);
       });
       return {
-        render: (width) => [truncate(current, width)],
-        handleInput(data) {
+        render: (width: number): string[] => [truncate(current, width)],
+        handleInput(data: string): void {
           const event = keyEvent(data);
           if (!event || event.kind === "release" || !cancel.includes(event.id)) return;
           controller.abort();

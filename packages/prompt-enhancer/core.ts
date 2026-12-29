@@ -32,7 +32,11 @@ import type {
   Model,
   RetryCallbacks,
 } from "@earendil-works/pi-ai/compat";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  InputEventResult,
+} from "@earendil-works/pi-coding-agent";
 import { shouldSkipAutoEnhance } from "./auto.js";
 import {
   clearPromptEnhancerModel,
@@ -1348,7 +1352,7 @@ function renderWidgetLine(
 function updateWidget(host: EnhancerHost, ctx: ExtensionContext, transientStatus?: string): void {
   if (!ctx.hasUI) return;
   const render = (): string[] => [renderWidgetLine(host, ctx, transientStatus)];
-  if (host.liveWidget) {
+  if (host.liveWidget && ctx.mode === "tui") {
     ctx.ui.setWidget(WIDGET_KEY, () => ({ render, invalidate(): void {} }), {
       placement: "aboveEditor",
     });
@@ -1467,6 +1471,15 @@ export interface EnhancerHost {
   clampThinking(model: Model<Api>, level: EnhancerThinkingLevel): EnhancerThinkingLevel;
   supportedThinking(model: Model<Api>): readonly string[];
   complete(options: EnhancerCompletion): Promise<AssistantMessage>;
+  /** Rewrite a submitted draft and tell the host not to send it, in the host's own terms. */
+  claimInput(
+    ctx: ExtensionContext,
+    rewrite: () => Promise<void>,
+  ): InputEventResult | Promise<InputEventResult>;
+  /** True for text the host will run itself after the `input` event. */
+  isCommand?(draft: string): boolean;
+  /** Session changes the host does not announce through `session_start`. */
+  watchSession?(pi: ExtensionAPI, onSession: (ctx: ExtensionContext) => Promise<void>): void;
   watchModel?(
     pi: ExtensionAPI,
     onModel: (ctx: ExtensionContext) => void,
@@ -1886,7 +1899,7 @@ export function lastAssistantAskedQuestion(ctx: ExtensionContext): boolean {
 // ── Extension factory ───────────────────────────────────────────────────
 
 export function registerPromptEnhancer(pi: ExtensionAPI, host: EnhancerHost): void {
-  readPiThinking = () => {
+  const readThinking: typeof readPiThinking = () => {
     const settings = typeof pi.getSettings === "function" ? pi.getSettings() : undefined;
     const level = typeof pi.getThinkingLevel === "function" ? pi.getThinkingLevel() : undefined;
     return {
@@ -1897,7 +1910,11 @@ export function registerPromptEnhancer(pi: ExtensionAPI, host: EnhancerHost): vo
 
   // session_start paints the persistent widget and clears any stale revert
   // chip from a previous session. Enhance is not advertised as a footer chip.
-  pi.on("session_start", async (_event, ctx) => {
+  const startSession = async (ctx: ExtensionContext): Promise<void> => {
+    // State is shared by every session in the process, and OMP runs subagents in
+    // it. Only a session with an editor may reset or repaint it.
+    if (!ctx.hasUI) return;
+    readPiThinking = readThinking;
     activeCtx = ctx;
     lastOriginalPrompt = undefined;
     lastEnhancedText = undefined;
@@ -1908,14 +1925,16 @@ export function registerPromptEnhancer(pi: ExtensionAPI, host: EnhancerHost): vo
     clearTransientStatusTimer();
     await loadSavedEnhancerModel(ctx);
     await loadSavedEnhancerThinking();
-    if (!ctx.hasUI) return;
     ctx.ui.setStatus(STATUS_KEY_REVERT_HINT, undefined);
     updateWidget(host, ctx);
-  });
+  };
+  pi.on("session_start", (_event, ctx) => startSession(ctx));
+  host.watchSession?.(pi, startSession);
 
   // Clear the pending auto-clear timer on session shutdown so it doesn't fire
   // against a stale ctx after the session ends.
-  pi.on("session_shutdown", (_event, _ctx) => {
+  pi.on("session_shutdown", (_event, ctx) => {
+    if (!ctx.hasUI) return;
     clearTransientStatusTimer();
     activeCtx = undefined;
   });
@@ -1937,18 +1956,26 @@ export function registerPromptEnhancer(pi: ExtensionAPI, host: EnhancerHost): vo
 
   // Enter: if auto-enhance is on and this draft is a real request, rewrite
   // and swallow the submit (handled). A second Enter, a skipped short reply,
-  // or auto-off all continue to the agent. Slash commands never reach here.
+  // or auto-off all continue to the agent. OMP also asks here
+  // about commands before running them, which `isCommand` recognises.
   pi.on("input", async (event, ctx) => {
+    if (!ctx.hasUI) return { action: "continue" };
     activeCtx = ctx;
 
     const sendThrough = (): { action: "continue" } => {
       if (lastOriginalPrompt !== undefined) {
         lastOriginalPrompt = undefined;
         lastEnhancedText = undefined;
-        if (ctx.hasUI) ctx.ui.setStatus(STATUS_KEY_REVERT_HINT, undefined);
+        ctx.ui.setStatus(STATUS_KEY_REVERT_HINT, undefined);
       }
       return { action: "continue" };
     };
+
+    if (host.isCommand?.(event.text.trim())) {
+      // A command can carry the rewrite to the agent, so it ends the review.
+      // Ours do not, and `/prompt_enhance_revert` needs the review still open.
+      return /^\s*\/prompt_enhance/.test(event.text) ? { action: "continue" } : sendThrough();
+    }
 
     if (event.source !== "interactive") return sendThrough();
     if (host.skipBusyInput && !ctx.isIdle()) return sendThrough();
@@ -1971,8 +1998,7 @@ export function registerPromptEnhancer(pi: ExtensionAPI, host: EnhancerHost): vo
       return sendThrough();
     }
 
-    await runEnhancer(host, ctx, draft);
-    return { action: "handled" };
+    return host.claimInput(ctx, () => runEnhancer(host, ctx, draft));
   });
 
   const handleEnhance = async (args: string, ctx: ExtensionContext): Promise<void> => {

@@ -39,7 +39,11 @@ import {
 } from "./ui.js";
 
 export * from "./core.js";
-export { computePickerMaxVisible, formatEnhancerPickerHelp } from "./ui.js";
+export {
+  computePickerMaxVisible,
+  type EnhancerPickerChoice,
+  formatEnhancerPickerHelp,
+} from "./ui.js";
 
 const MODEL_SAVE_BINDING = "app.models.save";
 
@@ -267,6 +271,10 @@ const host: EnhancerHost = {
       });
       return started ? (result ?? cancelled) : undefined;
     },
+  },
+  claimInput: async (_ctx, rewrite) => {
+    await rewrite();
+    return { action: "handled" };
   },
   clampThinking: clampThinkingLevel,
   supportedThinking: getSupportedThinkingLevels,

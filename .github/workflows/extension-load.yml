@@ -62,7 +62,7 @@ jobs:
       # Pin Bun — the runtime oh-my-pi declares — so the omp loader runs on a fixed engine.
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.3.14
+          bun-version: 1.4.4
 
       - name: Install legacy stock oh-my-pi (pinned) under Bun
         run: bun install -g @oh-my-pi/pi-coding-agent@17.0.5
@@ -84,7 +84,7 @@ jobs:
       - name: Current oh-my-pi loader smoke (Prompt Enhancer)
         if: success() || failure()
         run: |
-          bun install -g @oh-my-pi/pi-coding-agent@19.8.10
+          bun install -g @oh-my-pi/pi-coding-agent@19.8.16
           GLOBAL_NM="${BUN_INSTALL:-$HOME/.bun}/install/global/node_modules"
           export OMP_LOADER="$GLOBAL_NM/@oh-my-pi/pi-coding-agent/src/extensibility/extensions/loader.ts"
           export OMP_VERSION="$(omp --version 2>/dev/null | tr -d '\n')"

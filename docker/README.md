@@ -53,13 +53,13 @@ docker run --rm pi-ext-interactive:latest        # or: npm run validate:extensio
 # PASS pi context7: tools[context7_search,context7_get_docs] commands[context7_setup]
 # … (one PASS line per package compatible with pi) …
 # PASS pi relay: providers[relay-claude,relay-grok,relay-cursor]
-# PI-SMOKE: platform=pi packages=11 pass=11 fail=0 skipped=2 hostSkipped=0
+# PI-SMOKE: platform=pi packages=11 pass=11 fail=0 skipped=2 hostSkipped=0 notRun=0
 # == oh-my-pi extension load check (op absent) ==
 # SKIP: packages/omlx (@jmcombs/pi-omlx) — incompatible with oh-my-pi: <reason>
 # PASS oh-my-pi 1password: tools[bash,1p_diagnose] handlers[session_start,!user_bash]
 # … (user_bash is pi-only: asserted ABSENT on oh-my-pi, shown as !user_bash) …
 # SKIP: packages/prompt-enhancer — covered by the current OMP smoke check
-# OHMYPI-SMOKE: platform=oh-my-pi omp-version=omp/17.0.5 packages=9 pass=9 fail=0 skipped=2 hostSkipped=1
+# OHMYPI-SMOKE: platform=oh-my-pi omp-version=omp/17.0.5 packages=9 pass=9 fail=0 skipped=2 hostSkipped=1 notRun=1
 ```
 
 Each smoke drives that agent's **own** real extension loader (not a stub) and both

@@ -48,4 +48,4 @@ if [ "$PI_EXIT" -ne 0 ] || [ "$OMP_EXIT" -ne 0 ]; then
   echo "RESULT: FAILED (pi exit $PI_EXIT, oh-my-pi exit $OMP_EXIT)" >&2
   exit 1
 fi
-echo "RESULT: both gates PASSED — real pi and stock oh-my-pi load every compatible non-private packages/* extension and register its expected surface with op absent."
+echo "RESULT: both gates PASSED — real pi and stock oh-my-pi load every compatible non-private packages/* extension and register its expected surface with op absent, except prompt-enhancer on oh-my-pi: it needs a newer omp than this image pins, so CI checks it separately."
