@@ -1347,9 +1347,11 @@ function renderWidgetLine(
 
 function updateWidget(host: EnhancerHost, ctx: ExtensionContext, transientStatus?: string): void {
   if (!ctx.hasUI) return;
-  const render = () => [renderWidgetLine(host, ctx, transientStatus)];
+  const render = (): string[] => [renderWidgetLine(host, ctx, transientStatus)];
   if (host.liveWidget) {
-    ctx.ui.setWidget(WIDGET_KEY, () => ({ render, invalidate() {} }), { placement: "aboveEditor" });
+    ctx.ui.setWidget(WIDGET_KEY, () => ({ render, invalidate(): void {} }), {
+      placement: "aboveEditor",
+    });
   } else {
     ctx.ui.setWidget(WIDGET_KEY, render(), { placement: "aboveEditor" });
   }
@@ -1402,7 +1404,9 @@ function showTransientStatus(
 
 type EnhancementOutcome =
   | { ok: true; enhanced: string; skippedFiles?: SkippedFile[] }
-  | { ok: false; reason: "cancelled" | "error"; message?: string };
+  | { ok: false; reason: "cancelled" | "error"; message?: string }
+  /** No usable credentials. The user has to change something before a retry can work. */
+  | { ok: false; reason: "unavailable"; message: string };
 
 /** How many refused files are named before the note falls back to a count. */
 const SKIPPED_FILES_SHOWN = 2;
@@ -1458,15 +1462,6 @@ export function formatSkippedFiles(
   return skipped.length === 1 ? "Skipped 1 file." : `Skipped ${String(skipped.length)} files.`;
 }
 
-/**
- * Retry budget for the enhancer's LLM call.
- *
- * Mirrors pi's own `settings.retry` defaults (enabled, 3 retries, 2000 ms base)
- * so a transient provider or transport failure behaves here the way it does in
- * a normal pi turn: 4 attempts total, backing off 2000 / 4000 / 8000 ms, giving
- * up after ~14 s. Extensions do not run through the agent session, so nothing
- * applies this for us — a bare `complete()` fails on the first hiccup.
- */
 export interface EnhancerHost {
   ui: EnhancerUI;
   clampThinking(model: Model<Api>, level: EnhancerThinkingLevel): EnhancerThinkingLevel;
@@ -1490,6 +1485,15 @@ export interface EnhancerCompletion {
   retryCallbacks?: RetryCallbacks;
 }
 
+/**
+ * Retry budget for the enhancer's LLM call.
+ *
+ * Mirrors pi's own `settings.retry` defaults (enabled, 3 retries, 2000 ms base)
+ * so a transient provider or transport failure behaves here the way it does in
+ * a normal pi turn: 4 attempts total, backing off 2000 / 4000 / 8000 ms, giving
+ * up after ~14 s. Extensions do not run through the agent session, so nothing
+ * applies this for us — a bare `complete()` fails on the first hiccup.
+ */
 export const ENHANCER_RETRY_LIMIT = 3;
 export const ENHANCER_RETRY_BASE_MS = 2000;
 
@@ -1625,19 +1629,16 @@ async function runEnhancer(
     return;
   }
 
+  // Replace the editor with the original (in case the user typed it via
+  // /prompt_enhance "..." rather than into the editor) so a Ctrl+Z after success
+  // takes them back to what they typed before invoking the enhancer. On the
+  // auto-enhance path the host has already emptied the editor, so this is also
+  // what keeps the draft when the run cannot start.
+  if (providedText !== undefined) ctx.ui.setEditorText(originalPrompt);
+
   const model = resolveEnhancerModel(ctx);
   if (!model) {
     ctx.ui.notify("Prompt Enhancer: no active model. Pick one with /model first.", "error");
-    return;
-  }
-
-  const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
-  if (!auth.ok) {
-    ctx.ui.notify(`Prompt Enhancer: ${auth.error}`, "error");
-    return;
-  }
-  if (!auth.apiKey) {
-    ctx.ui.notify(`Prompt Enhancer: no API key configured for ${modelLabel(model)}.`, "error");
     return;
   }
 
@@ -1651,11 +1652,6 @@ async function runEnhancer(
    * the prompt itself puts back exactly what the user typed.
    */
   const editorRestoreText = editorText.trim().length > 0 ? editorText : originalPrompt;
-
-  // Replace the editor with the original (in case the user typed it via
-  // /prompt_enhance "..." rather than into the editor) so a Ctrl+Z after success
-  // takes them back to what they typed before invoking the enhancer.
-  if (providedText !== undefined) ctx.ui.setEditorText(originalPrompt);
 
   // Loader owns in-flight UX. Hide the revert chip while we work; restore it
   // below if this run does not produce a new successful enhance.
@@ -1694,7 +1690,6 @@ async function runEnhancer(
     const enhanceParams = {
       cwd: ctx.cwd,
       model,
-      auth,
       originalPrompt,
       history: gatherSessionHistory(ctx),
       thinking: enhancerRequestThinking(
@@ -1708,7 +1703,17 @@ async function runEnhancer(
       retryCallbacks?: RetryCallbacks,
     ): Promise<EnhancementOutcome> => {
       try {
-        return await performEnhancement(host, { ...enhanceParams, retryCallbacks }, signal);
+        // Looked up here, behind the progress view: a key command or an OAuth
+        // refresh can take seconds, and text typed into a live editor meanwhile
+        // would be overwritten by the outcome.
+        const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
+        if (signal.aborted) return { ok: false, reason: "cancelled" };
+        if (!auth.ok) return { ok: false, reason: "unavailable", message: auth.error };
+        if (!auth.apiKey) {
+          const message = `no API key configured for ${modelLabel(model)}.`;
+          return { ok: false, reason: "unavailable", message };
+        }
+        return await performEnhancement(host, { ...enhanceParams, auth, retryCallbacks }, signal);
       } catch (err: unknown) {
         if (signal.aborted) return { ok: false, reason: "cancelled" };
         const message = err instanceof Error ? err.message : String(err);
@@ -1763,6 +1768,14 @@ async function runEnhancer(
     return;
   }
 
+  if (result.reason === "unavailable") {
+    if (lastOriginalPrompt !== undefined) {
+      ctx.ui.setStatus(STATUS_KEY_REVERT_HINT, revertHintText());
+    }
+    ctx.ui.notify(`Prompt Enhancer: ${result.message}`, "error");
+    return;
+  }
+
   // Neither outcome may cost the user their text.
   ctx.ui.setEditorText(editorRestoreText);
 
@@ -1793,8 +1806,8 @@ async function runEnhancer(
   // itself like every other soft message instead of sitting on screen until
   // the next redraw. The repaint is also what drops the green `auto` block.
   //
-  // The three checks above — no active model, auth resolution, no API key —
-  // are the opposite case and stay as notifications: each one needs the user
+  // The checks above — no active model, auth resolution, no API key — are
+  // the opposite case and stay as notifications: each one needs the user
   // to change something before a retry can work, and a message that vanishes
   // is the wrong shape for that.
   //
@@ -1907,8 +1920,9 @@ export function registerPromptEnhancer(pi: ExtensionAPI, host: EnhancerHost): vo
     activeCtx = undefined;
   });
 
-  // On hosts that emit model events, repaint only while the enhancer is following the session model. A saved
-  // model, or an Enter pick of a concrete model, stays put.
+  // On hosts that emit model events, repaint only while the enhancer is
+  // following the session model. A saved model, or an Enter pick of a concrete
+  // model, stays put.
   host.watchModel?.(
     pi,
     (ctx) => {
