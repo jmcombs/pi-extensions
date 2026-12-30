@@ -1,5 +1,16 @@
 # Changelog
 
+## [6.0.0](https://github.com/jmcombs/pi-extensions/compare/prompt-enhancer/v5.0.0...prompt-enhancer/v6.0.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **prompt-enhancer:** on Oh My Pi, Prompt Enhancer now requires OMP 19.5.1 or newer. Older OMP releases cannot load it. Pi is unaffected.
+
+### Bug Fixes
+
+* **prompt-enhancer:** support the current Oh My Pi TUI ([#443](https://github.com/jmcombs/pi-extensions/issues/443)) ([5c1938c](https://github.com/jmcombs/pi-extensions/commit/5c1938c76dc3cb90a7b29797264cb14842ed932f))
+
 ## [5.0.0](https://github.com/jmcombs/pi-extensions/compare/prompt-enhancer/v4.2.0...prompt-enhancer/v5.0.0) (2026-11-04)
 
 
