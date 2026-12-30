@@ -1351,6 +1351,22 @@ describe("enhancement failure", () => {
     await shutdown(harness, target.ctx);
   });
 
+  it.each([
+    { what: "no active model", host: { noModel: true } },
+    { what: "auth resolution failed", host: { auth: { ok: false, error: "keychain locked" } } },
+    { what: "no API key configured", host: { auth: { ok: true, apiKey: "" } } },
+  ])("gives the submitted draft back when auto-enhance cannot start: $what", async ({ host }) => {
+    const harness = createHarness();
+    const target = createHost({ draft: DRAFT, ...host });
+    await harness.events.get("session_start")?.({}, target.ctx);
+    await harness.commands.get("prompt_enhance_auto")?.("", target.ctx);
+
+    await submit({ harness, ...target });
+
+    expect(target.ctx.ui.getEditorText()).toBe(DRAFT);
+    await shutdown(harness, target.ctx);
+  });
+
   it("says exactly the same thing on the manual path", async () => {
     const auto = await armed();
     await submit(auto);
@@ -1367,8 +1383,18 @@ describe("enhancement failure", () => {
       formatEnhancementFailure("No API provider registered for api: no-such-api-provider"),
     );
     expect(hasAutoChip(lastWidgetLine(log))).toBe(false);
-    expect(log.editorTexts.at(-1)).toBe(DRAFT);
+    expect(ctx.ui.getEditorText()).toBe(DRAFT);
 
+    await shutdown(harness, ctx);
+  });
+
+  it("puts back a draft that a command argument replaced", async () => {
+    const harness = createHarness();
+    const { ctx } = createHost({ draft: DRAFT, cancel: true });
+    await harness.events.get("session_start")?.({}, ctx);
+    await harness.commands.get("prompt_enhance")?.("fix the parser", ctx);
+
+    expect(ctx.ui.getEditorText()).toBe(DRAFT);
     await shutdown(harness, ctx);
   });
 

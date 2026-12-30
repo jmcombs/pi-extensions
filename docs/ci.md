@@ -143,7 +143,8 @@ The harness ([`docker/smoke-harness.mts`](../docker/smoke-harness.mts), driven b
 `docker/pi-smoke.mts` and `docker/ohmypi-smoke.mts`):
 
 1. **Discovers** every `packages/*` extension by reading each `package.json` and
-   iterating its `pi.extensions` array; packages marked `private: true`, the `agent-files`
+   iterating its `pi.extensions` array (on oh-my-pi, `omp.extensions` when the package has
+   one); packages marked `private: true`, the `agent-files`
    library, and a host named in [`extension-host-exceptions.json`](../extension-host-exceptions.json)
    are **skipped and logged** (never silently dropped). A host exception is skipped only
    on that host, before `loadExtensions` and before provider capture.
@@ -151,12 +152,16 @@ The harness ([`docker/smoke-harness.mts`](../docker/smoke-harness.mts), driven b
    startup). Packages declared incompatible with pi are not in that path list.
 3. **Loads on stock oh-my-pi** via that fork's own `loadExtensions`, running under Bun.
    Packages declared incompatible with oh-my-pi, including `omlx`, are not in that path list.
+   `prompt-enhancer` needs OMP 19.5.1 or newer, so it is loaded in a second run on current
+   OMP; the others still run on the older pinned OMP. That run also checks
+   that `prompt-enhancer` still recognises the labels current OMP draws for pastes, attachments
+   and mentions (`docker/ohmypi-chip-check.mts`).
 4. **Compares each surface STRICTLY (exact-set):** for every category (tools, commands,
    handlers, shortcuts, providers) the registered members must _equal_ the expected set —
    anything **missing** and anything **extra** both fail. Platform-aware differences are
    part of the expectation: `@jmcombs/pi-1password`'s `user_bash` handler is asserted
    **present on pi** (its host API exists) and **absent on oh-my-pi** (its compat shim
-   omits that API). The complete expected surface per extension lives in
+   omits that API), and `@jmcombs/pi-prompt-enhancer` has handlers only one host emits. The complete expected surface per extension lives in
    [`CONTRIBUTING.md` → Expected surface per extension](../CONTRIBUTING.md#extension-load-check).
 
 The Bun version and the oh-my-pi version the check installs are pinned in

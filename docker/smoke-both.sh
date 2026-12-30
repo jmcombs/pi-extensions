@@ -39,6 +39,7 @@ echo "== oh-my-pi (GATE): STOCK omp real loader loads every non-private packages
 OMP_PKG="${BUN_INSTALL:-/usr/local/bun}/install/global/node_modules/@oh-my-pi/pi-coding-agent"
 export OMP_LOADER="$OMP_PKG/src/extensibility/extensions/loader.ts"
 export OMP_VERSION="$(omp --version 2>/dev/null | tr -d '\n')"
+export OMP_SMOKE_LEGACY=1
 bun /app/docker/ohmypi-smoke.mts
 OMP_EXIT=$?
 echo
@@ -47,4 +48,4 @@ if [ "$PI_EXIT" -ne 0 ] || [ "$OMP_EXIT" -ne 0 ]; then
   echo "RESULT: FAILED (pi exit $PI_EXIT, oh-my-pi exit $OMP_EXIT)" >&2
   exit 1
 fi
-echo "RESULT: both gates PASSED — real pi and stock oh-my-pi load every compatible non-private packages/* extension and register its expected surface with op absent."
+echo "RESULT: both gates PASSED — real pi and stock oh-my-pi load every compatible non-private packages/* extension and register its expected surface with op absent, except prompt-enhancer on oh-my-pi: it needs a newer omp than this image pins, so CI checks it separately."

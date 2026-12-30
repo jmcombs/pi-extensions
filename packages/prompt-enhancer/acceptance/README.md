@@ -1,9 +1,9 @@
 # Prompt Enhancer acceptance harness
 
 Test scaffolding for `@jmcombs/pi-prompt-enhancer`. **Nothing in this directory is published** —
-`package.json` `files` lists only `index.ts`, `auto.ts`, `widget.ts`, `README.md`, `LICENSE`. It
-lives under `packages/` (not at the repo root) because `vitest.config.ts` only collects
-`packages/*/**/*.test.ts`, so a classifier test anywhere else would never run.
+`package.json` `files` does not list it. It lives under `packages/` (not at the repo root) because
+`vitest.config.ts` only collects `packages/*/**/*.test.ts`, so a classifier test anywhere else would
+never run.
 
 ## What it is for
 

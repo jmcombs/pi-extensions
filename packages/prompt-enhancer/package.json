@@ -18,6 +18,11 @@
   "types": "./index.ts",
   "files": [
     "index.ts",
+    "omp.ts",
+    "core.ts",
+    "omp-input.ts",
+    "omp-ui.ts",
+    "ui.ts",
     "auto.ts",
     "settings.ts",
     "widget.ts",
@@ -38,6 +43,11 @@
     ],
     "image": "https://raw.githubusercontent.com/jmcombs/pi-extensions/main/assets/prompt-enhancer/preview.png",
     "video": "https://raw.githubusercontent.com/jmcombs/pi-extensions/main/assets/prompt-enhancer/preview.mp4"
+  },
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ]
   },
   "engines": {
     "node": ">=22.19.0"

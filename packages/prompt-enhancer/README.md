@@ -29,8 +29,14 @@ one shown on the status bar, which may not be the model running your session.
 ## Install
 
 ```bash
+# Pi
 pi install npm:@jmcombs/pi-prompt-enhancer
+
+# Oh My Pi
+omp plugin install @jmcombs/pi-prompt-enhancer
 ```
+
+The Oh My Pi entry requires OMP 19.5.1 or newer.
 
 See the [Pi packages documentation](https://pi.dev/docs/packages) for git, local
 path, project-scoped install, and filtering options.
@@ -61,7 +67,7 @@ The model picker follows Pi's model selector. Confirm selects the highlighted ro
 
 **Shortcuts** (also listed in `/hotkeys`):
 
-- `Ctrl+Shift+E`: enhance what is in the editor. Always works, even when auto-enhance would skip.
+- `Ctrl+Shift+E`: enhance what is in the editor. Works even when auto-enhance would skip.
 - `Ctrl+Shift+Z`: revert the last enhance.
 
 After an enhance, the footer reminds you how to revert. With auto-enhance on it
@@ -151,10 +157,36 @@ are skipped: on those turns you did not ask for a rewrite, so auto-enhance
 stands aside without a word. Naming a file is enough to count as a task, so
 `fix foo.ts` is not skipped.
 
+On Oh My Pi, slash commands, `!` shell, `$ ` Python and queued `->` / `=>`
+messages go straight to OMP. OMP does not say what it is about to run, so a
+request that merely starts like one is sent without a rewrite too: `/tmp is full`,
+or a paste that begins with `!`. Any command other than Prompt Enhancer's own
+also ends a pending review. Requests with audio or video attached go straight
+through as well.
+
+OMP folds a long paste, an attachment or a mention into a short label such as
+`📄 #1`, and extensions can read only the label. So on OMP `Ctrl+Shift+E`:
+
+- stops, and changes nothing, when the draft holds a paste or an attachment. To
+  rewrite a request with a long paste, turn on `/prompt_enhance_auto` and press
+  Enter: OMP hands over the full text that way.
+- warns first when the draft seems to hold a mention of something other than a
+  file, such as a skill, a model or a branch. Press it again to go ahead; the
+  mention becomes plain text.
+
+It recognises labels by their icon, so it can be wrong. Ordinary text such as
+`img #2` looks like a label with OMP's ASCII icons; `/prompt_enhance` with the
+text after it skips the check, unless it has an attachment. A label without an icon goes unnoticed: some chat
+mentions, and any whose icon your theme leaves empty.
+
+If you use OMP's `secrets.enabled`, do not enhance a prompt that contains a
+secret. `Ctrl+Shift+E` sends it to the enhancer model unmasked, and auto-enhance
+can drop it from your prompt.
+
 `Ctrl+Shift+E` and `/prompt_enhance` enhance a skipped reply anyway. Pressing
 the key is asking for the call, and it is always made — whatever the draft says
-and however short it is. The one thing that stops it is an empty editor, which
-has nothing to send:
+and however short it is. Apart from the Oh My Pi labels above, the one thing that
+stops it is an empty editor, which has nothing to send:
 
 ```text
 Nothing to enhance (editor is empty).
@@ -166,6 +198,7 @@ Nothing to enhance (editor is empty).
 | -------------------------------------------- | -------------------------------------- |
 | **Node**                                     | ≥ 22.19.0                              |
 | **[Pi](https://pi.dev)**                     | any recent version                     |
+| **Oh My Pi**                                 | ≥ 19.5.1, instead of Pi                |
 | **A [Nerd Font](https://www.nerdfonts.com)** | for the status bar mark and separators |
 | **A configured model**                       | at least one Pi model with an API key  |
 
