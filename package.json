@@ -58,7 +58,7 @@
     "@secretlint/secretlint-rule-preset-recommend": "^13.1.0",
     "@types/node": "^22.20.8",
     "husky": "^9.1.7",
-    "secretlint": "^14.1.0",
+    "secretlint": "^15.4.0",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
