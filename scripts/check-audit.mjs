@@ -29,6 +29,13 @@ const ALLOWLIST = [
       "@earendil-works/pi-coding-agent 1.11.0 pins semver at 7.8.5; patched in 7.8.6. Waiting for an upstream release. Two-week hold from 2026-12-23.",
     expires: "2027-01-06",
   },
+  {
+    id: "GHSA-p9q2-3w37-w9wr",
+    package: "minimatch",
+    reason:
+      "@earendil-works/pi-coding-agent 1.11.0 and 1.12.0 pin minimatch at 11.0.13; patched in 11.0.25. Waiting for an upstream release. Two-week hold from 2026-12-30.",
+    expires: "2027-01-13",
+  },
 ];
 
 const result = spawnSync("npm", ["audit", "--omit=dev", "--json"], {
