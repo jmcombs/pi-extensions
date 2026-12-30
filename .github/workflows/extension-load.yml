@@ -84,9 +84,10 @@ jobs:
       - name: Current oh-my-pi loader smoke (Prompt Enhancer)
         if: success() || failure()
         run: |
-          bun install -g @oh-my-pi/pi-coding-agent@19.8.16
+          bun install -g @oh-my-pi/pi-coding-agent@19.9.0
           GLOBAL_NM="${BUN_INSTALL:-$HOME/.bun}/install/global/node_modules"
           export OMP_LOADER="$GLOBAL_NM/@oh-my-pi/pi-coding-agent/src/extensibility/extensions/loader.ts"
           export OMP_VERSION="$(omp --version 2>/dev/null | tr -d '\n')"
           export OMP_SMOKE_PACKAGE=prompt-enhancer
           bun docker/ohmypi-smoke.mts
+          bun docker/ohmypi-chip-check.mts

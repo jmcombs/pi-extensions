@@ -24,21 +24,34 @@ afterAll(async () => {
   await rm(agentDir, { recursive: true, force: true });
 });
 
+/** OMP's default icons for the draft chips used below. */
+const ICONS: Record<string, string> = {
+  "chip.paste": "📄",
+  "chip.image": "📷",
+  "icon.extensionSkill": "✦",
+  "mention.branch": "⑂",
+  "mention.commit": "○",
+};
+
 type Handler = (event: unknown, ctx: ExtensionContext) => unknown;
 
 interface Session {
   /** Enter: OMP empties the editor, then asks the input handlers about the text. */
   submit(text: string): unknown;
-  command(name: string): Promise<void>;
+  command(name: string, args?: string): Promise<void>;
   emit(event: string, payload?: object): Promise<void>;
   /** OMP binds the same factory again for each subagent and starts a UI-less session on it. */
   runSubagent(): Promise<void>;
+  /** Ctrl+Shift+E on whatever the editor holds. */
+  pressEnhance(): Promise<void>;
   busy: boolean;
   mode: string;
   /** What the widget last given to the host shows now. */
   widget(): string;
   rawWidget: unknown;
   editor: string;
+  /** How often the extension has set the editor text. */
+  writes: number;
   /** What happened, in order. */
   log: string[];
   notifications: string[];
@@ -53,6 +66,7 @@ async function openSession(): Promise<Session> {
   const events = new Map<string, Handler>();
   const commands = new Map<string, (args: string, ctx: ExtensionContext) => Promise<void>>();
   const childEvents = new Map<string, Handler>();
+  const shortcuts = new Map<string, (ctx: ExtensionContext) => Promise<void>>();
   let answer: Session["answerKey"] = () => {};
   let pressEscape: () => void = () => {};
 
@@ -83,7 +97,7 @@ async function openSession(): Promise<Session> {
     {
       on: (name: string, handler: Handler) => events.set(name, handler),
       registerCommand: (name: string, def: { handler: never }) => commands.set(name, def.handler),
-      registerShortcut: () => {},
+      registerShortcut: (key: string, def: { handler: never }) => shortcuts.set(key, def.handler),
       getThinkingLevel: () => "low",
     } as unknown as ExtensionAPI,
     host,
@@ -114,9 +128,11 @@ async function openSession(): Promise<Session> {
       },
     },
     ui: {
+      theme: { symbols: { symbol: (key: string) => ICONS[key] ?? "" } },
       getEditorText: () => session.editor,
       setEditorText: (text: string) => {
         session.editor = text;
+        session.writes += 1;
       },
       setStatus: () => {},
       setWidget: (_key: string, content: unknown) => {
@@ -128,13 +144,19 @@ async function openSession(): Promise<Session> {
 
   const session: Session = {
     editor: "",
+    writes: 0,
     log: [],
     notifications: [],
     submit: (text) => {
       session.editor = "";
       return events.get("input")?.({ source: "interactive", text }, ctx);
     },
-    command: async (name) => commands.get(name)?.("", ctx),
+    pressEnhance: async () => {
+      // Not awaited to the end: a run that starts waits for its key.
+      void shortcuts.get("ctrl+shift+e")?.(ctx);
+      await Promise.resolve();
+    },
+    command: async (name, args = "") => commands.get(name)?.(args, ctx),
     emit: async (event, payload = {}) => {
       await events.get(event)?.(payload, ctx);
     },
@@ -220,6 +242,9 @@ describe("auto-enhance on Oh My Pi", () => {
     "$$ print('hello from python please')",
     "-> then update the changelog as well",
     "=> then update the changelog as well",
+    // The input event leaves audio and video out, so claiming these would lose them.
+    '<AUD id="1" path="/tmp/note.wav"/> do what I say in this recording',
+    'please watch <VID id="1" path="/tmp/bug.mp4"/> and fix the bug',
   ])("leaves %s for OMP to run", async (text) => {
     expect(await session.submit(text)).not.toHaveProperty("handled");
     expect(session.log).toEqual([]);
@@ -230,6 +255,7 @@ describe("auto-enhance on Oh My Pi", () => {
   it.each([
     "/Users/me/app/widget.ts crashes on resize, please fix it",
     "$HOME is wrong in the installer, fix it",
+    "replace the <IMG SRC=logo.gif> tag with a picture element",
     "$ git status shows my files as deleted, why is that",
     "![screenshot](shot.png) shows the bug, please fix it",
   ])("still rewrites %s", async (text) => {
@@ -295,6 +321,10 @@ describe("auto-enhance on Oh My Pi", () => {
     expect(session.rawWidget).toEqual([expect.stringContaining("Auto-enhance off")]);
   });
 
+  it("gives the terminal a live widget, since OMP does not announce model changes", () => {
+    expect(session.rawWidget).toBeTypeOf("function");
+  });
+
   it("keeps the original for revert while a subagent runs", async () => {
     await session.submit(DRAFT);
     session.answerKey({ ok: true, apiKey: "key" });
@@ -323,6 +353,118 @@ describe("auto-enhance on Oh My Pi", () => {
     await session.emit("session_switch", { reason: "fork" });
     expect(await session.submit(DRAFT)).toMatchObject({ handled: true });
   });
+});
+
+describe("Ctrl+Shift+E on Oh My Pi", () => {
+  let session: Session;
+
+  beforeEach(async () => {
+    faux.setResponses([fauxAssistantMessage(REWRITE)]);
+    session = await openSession();
+  });
+
+  // OMP's editor text holds a chip's label only; writing it back drops what it stood for.
+  it.each(["📄 #1 fix the failure shown here", "see this:📷 #12 what is wrong"])(
+    "never touches a paste or attachment, however often it is pressed: %s",
+    async (draft) => {
+      session.editor = draft;
+      await session.pressEnhance();
+      await session.pressEnhance();
+      expect(session.log).toEqual([]);
+      expect(session.editor).toBe(draft);
+      expect(session.notifications.at(-1)).toContain("would lose your paste or attachment");
+    },
+  );
+
+  it.each(["use ✦ tidy for this request", "(⑂ main) is behind", "the output says ○ skipped"])(
+    "asks for a second press before it may drop a mention: %s",
+    async (draft) => {
+      session.editor = draft;
+      await session.pressEnhance();
+      expect(session.log).toEqual([]);
+      expect(session.editor).toBe(draft);
+      expect(session.notifications).toEqual([expect.stringContaining("Enhance again")]);
+
+      await session.pressEnhance();
+      expect(session.log).toEqual(["progress view", "key lookup"]);
+    },
+  );
+
+  it("stops a command whose attachment would be left behind", async () => {
+    await session.command("prompt_enhance", 'describe <IMG id="1" path="/tmp/shot.png"/> please');
+    expect(session.log).toEqual([]);
+    expect(session.editor).toBe("");
+    expect(session.notifications.at(-1)).toContain("Press Up to get it back");
+  });
+
+  it("does not look for labels in a command's text, which OMP has expanded", async () => {
+    void session.command("prompt_enhance", "the crop in 📷 #2 is ✦ wrong");
+    await expect.poll(() => session.log).toEqual(["progress view", "key lookup"]);
+  });
+
+  it("does not rewrite the editor on Esc, which would drop the mention after all", async () => {
+    session.editor = "use ✦ tidy for this request";
+    await session.pressEnhance();
+    await session.pressEnhance();
+    session.writes = 0;
+    session.escape();
+    await expect.poll(() => session.widget()).toContain("Cancelled.");
+    expect(session.writes).toBe(0);
+  });
+
+  it.each(["sending it", "a new session"])("warns afresh after %s", async (what) => {
+    const draft = "use ✦ tidy for this request";
+    session.editor = draft;
+    await session.pressEnhance();
+    if (what === "sending it") await session.submit(draft);
+    else await session.emit("session_switch", { reason: "new" });
+    session.editor = draft;
+    await session.pressEnhance();
+    expect(session.log).toEqual([]);
+    expect(session.notifications).toHaveLength(2);
+  });
+
+  it("warns afresh after going ahead once", async () => {
+    const draft = "use ✦ tidy for this request";
+    session.editor = draft;
+    await session.pressEnhance();
+    await session.pressEnhance();
+    session.escape();
+    await expect.poll(() => session.editor).toBe(draft);
+    await session.pressEnhance();
+    expect(session.notifications).toHaveLength(2);
+  });
+
+  it("warns again once the draft has changed", async () => {
+    session.editor = "use ✦ tidy for this request";
+    await session.pressEnhance();
+    session.editor = "use ✦ tidy and ⑂ main for this request";
+    await session.pressEnhance();
+    expect(session.log).toEqual([]);
+  });
+
+  it("re-rolls its own rewrite without a warning, since that is already plain text", async () => {
+    faux.setResponses([
+      fauxAssistantMessage("Use the ✦ tidy skill."),
+      fauxAssistantMessage(REWRITE),
+    ]);
+    session.editor = DRAFT;
+    await session.pressEnhance();
+    session.answerKey({ ok: true, apiKey: "key" });
+    await expect.poll(() => session.editor).toBe("Use the ✦ tidy skill.");
+    await session.pressEnhance();
+    session.answerKey({ ok: true, apiKey: "key" });
+    await expect.poll(() => session.editor).toBe(REWRITE);
+  });
+
+  it.each([DRAFT, "fix issue #1 and check the img tag", "naïve✦ tidy has no label"])(
+    "enhances ordinary text at once: %s",
+    async (draft) => {
+      session.editor = draft;
+      await session.pressEnhance();
+      expect(session.log).toEqual(["progress view", "key lookup"]);
+    },
+  );
 });
 
 describe("claimInput", () => {

@@ -1383,8 +1383,18 @@ describe("enhancement failure", () => {
       formatEnhancementFailure("No API provider registered for api: no-such-api-provider"),
     );
     expect(hasAutoChip(lastWidgetLine(log))).toBe(false);
-    expect(log.editorTexts.at(-1)).toBe(DRAFT);
+    expect(ctx.ui.getEditorText()).toBe(DRAFT);
 
+    await shutdown(harness, ctx);
+  });
+
+  it("puts back a draft that a command argument replaced", async () => {
+    const harness = createHarness();
+    const { ctx } = createHost({ draft: DRAFT, cancel: true });
+    await harness.events.get("session_start")?.({}, ctx);
+    await harness.commands.get("prompt_enhance")?.("fix the parser", ctx);
+
+    expect(ctx.ui.getEditorText()).toBe(DRAFT);
     await shutdown(harness, ctx);
   });
 

@@ -56,9 +56,9 @@ docker run --rm pi-ext-interactive:latest        # or: npm run validate:extensio
 # PI-SMOKE: platform=pi packages=11 pass=11 fail=0 skipped=2 hostSkipped=0 notRun=0
 # == oh-my-pi extension load check (op absent) ==
 # SKIP: packages/omlx (@jmcombs/pi-omlx) — incompatible with oh-my-pi: <reason>
+# SKIP: packages/prompt-enhancer — covered by the current OMP smoke check
 # PASS oh-my-pi 1password: tools[bash,1p_diagnose] handlers[session_start,!user_bash]
 # … (user_bash is pi-only: asserted ABSENT on oh-my-pi, shown as !user_bash) …
-# SKIP: packages/prompt-enhancer — covered by the current OMP smoke check
 # OHMYPI-SMOKE: platform=oh-my-pi omp-version=omp/17.0.5 packages=9 pass=9 fail=0 skipped=2 hostSkipped=1 notRun=1
 ```
 

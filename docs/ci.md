@@ -153,7 +153,9 @@ The harness ([`docker/smoke-harness.mts`](../docker/smoke-harness.mts), driven b
 3. **Loads on stock oh-my-pi** via that fork's own `loadExtensions`, running under Bun.
    Packages declared incompatible with oh-my-pi, including `omlx`, are not in that path list.
    `prompt-enhancer` needs OMP 19.5.1 or newer, so it is loaded in a second run on current
-   OMP; the others still run on the older pinned OMP.
+   OMP; the others still run on the older pinned OMP. That run also checks
+   that `prompt-enhancer` still recognises the labels current OMP draws for pastes, attachments
+   and mentions (`docker/ohmypi-chip-check.mts`).
 4. **Compares each surface STRICTLY (exact-set):** for every category (tools, commands,
    handlers, shortcuts, providers) the registered members must _equal_ the expected set —
    anything **missing** and anything **extra** both fail. Platform-aware differences are

@@ -389,6 +389,8 @@ let lastOriginalPrompt: string | undefined;
  * original instead of rewriting the rewrite on screen.
  */
 let lastEnhancedText: string | undefined;
+/** The draft the mention warning was last shown for. Pressing again on it goes ahead. */
+let mentionWarnedFor: string | undefined;
 
 /**
  * The editor's own representation of a string we hand it.
@@ -1476,8 +1478,14 @@ export interface EnhancerHost {
     ctx: ExtensionContext,
     rewrite: () => Promise<void>,
   ): InputEventResult | Promise<InputEventResult>;
-  /** True for text the host will run itself after the `input` event. */
-  isCommand?(draft: string): boolean;
+  /** True for a draft to pass on untouched: a command, or one the `input` event cannot carry whole. */
+  leaveToHost?(draft: string): boolean;
+  /** What the editor text stands for but does not contain, if rewriting it would lose that. */
+  fragileContent?(
+    ctx: ExtensionContext,
+    text: string,
+    fromEditor: boolean,
+  ): "content" | "mention" | undefined;
   /** Session changes the host does not announce through `session_start`. */
   watchSession?(pi: ExtensionAPI, onSession: (ctx: ExtensionContext) => Promise<void>): void;
   watchModel?(
@@ -1642,6 +1650,30 @@ async function runEnhancer(
     return;
   }
 
+  // A rewrite of ours is already plain text. These are notifications, because
+  // each needs a decision and the status bar cuts long text off.
+  const fragile = editorHeldOurRewrite
+    ? undefined
+    : host.fragileContent?.(ctx, providedText ?? editorText, providedText === undefined);
+  if (fragile === "content") {
+    // The host has already taken a command and its attachment out of the editor.
+    const undo = providedText === undefined ? "Nothing was changed." : "Press Up to get it back.";
+    ctx.ui.notify(
+      `Prompt Enhancer: not enhanced, because this would lose your paste or attachment. ${undo}`,
+      "warning",
+    );
+    return;
+  }
+  if (fragile === "mention" && mentionWarnedFor !== editorText) {
+    mentionWarnedFor = editorText;
+    ctx.ui.notify(
+      "Prompt Enhancer: this may turn a mention into plain text. Enhance again to go ahead.",
+      "warning",
+    );
+    return;
+  }
+  mentionWarnedFor = undefined;
+
   // Replace the editor with the original (in case the user typed it via
   // /prompt_enhance "..." rather than into the editor) so a Ctrl+Z after success
   // takes them back to what they typed before invoking the enhancer. On the
@@ -1789,8 +1821,9 @@ async function runEnhancer(
     return;
   }
 
-  // Neither outcome may cost the user their text.
-  ctx.ui.setEditorText(editorRestoreText);
+  // Neither outcome may cost the user their text. Writing back the same text is
+  // not harmless: on OMP it turns a mention into its plain label.
+  if (ctx.ui.getEditorText() !== editorRestoreText) ctx.ui.setEditorText(editorRestoreText);
 
   if (result.reason === "cancelled") {
     // Esc is a decision, not a breakage: nothing stands down, nothing changes
@@ -1918,6 +1951,7 @@ export function registerPromptEnhancer(pi: ExtensionAPI, host: EnhancerHost): vo
     activeCtx = ctx;
     lastOriginalPrompt = undefined;
     lastEnhancedText = undefined;
+    mentionWarnedFor = undefined;
     autoEnhanceEnabled = false;
     enhancingInFlight = false;
     sessionChoice = { kind: "unset" };
@@ -1957,12 +1991,13 @@ export function registerPromptEnhancer(pi: ExtensionAPI, host: EnhancerHost): vo
   // Enter: if auto-enhance is on and this draft is a real request, rewrite
   // and swallow the submit (handled). A second Enter, a skipped short reply,
   // or auto-off all continue to the agent. OMP also asks here
-  // about commands before running them, which `isCommand` recognises.
+  // about commands before running them, which `leaveToHost` recognises.
   pi.on("input", async (event, ctx) => {
     if (!ctx.hasUI) return { action: "continue" };
     activeCtx = ctx;
 
     const sendThrough = (): { action: "continue" } => {
+      mentionWarnedFor = undefined;
       if (lastOriginalPrompt !== undefined) {
         lastOriginalPrompt = undefined;
         lastEnhancedText = undefined;
@@ -1971,7 +2006,7 @@ export function registerPromptEnhancer(pi: ExtensionAPI, host: EnhancerHost): vo
       return { action: "continue" };
     };
 
-    if (host.isCommand?.(event.text.trim())) {
+    if (host.leaveToHost?.(event.text.trim())) {
       // A command can carry the rewrite to the agent, so it ends the review.
       // Ours do not, and `/prompt_enhance_revert` needs the review still open.
       return /^\s*\/prompt_enhance/.test(event.text) ? { action: "continue" } : sendThrough();
