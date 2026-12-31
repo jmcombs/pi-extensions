@@ -11,7 +11,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   type AgentDriver,
   claudeDriver,
@@ -797,21 +797,53 @@ describe("streamViaDriver — heartbeat keeps a long run visibly active", () => 
     }
   });
 
-  it("resets the idle cap on slow stdout so a working run is not SIGTERM'd", async () => {
-    // Writes a progress line every 80ms, then the result at 250ms. A wall-cap of
-    // 120ms would kill the child; an idle-reset of 120ms survives.
-    const slowDriver: AgentDriver = {
-      name: "slow-stdout",
+  /**
+   * Runs a backend that is quiet for 3/4 of the idle cap before each of its steps:
+   * `signOfLife`, `signOfLife` again, and the answer `STILL_ALIVE`. Any two silences
+   * exceed the cap, so the run survives only if every sign of life reset it. The cap runs
+   * on a clock this helper moves, so a slow machine cannot spend it.
+   */
+  async function runMostlyQuiet(signOfLife: string): Promise<StreamEvent | undefined> {
+    const capMs = 120;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "relay-idle-"));
+    const stop = new AbortController();
+    vi.stubEnv("PI_RELAY_HEARTBEAT_MS", "0");
+    vi.stubEnv("PI_RELAY_WALL_MS", String(capMs));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      stop.abort();
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    // The provider clears the pending cap only to start it again, or once the run is over.
+    const clear = globalThis.clearTimeout;
+    let onReset = (): void => {};
+    vi.spyOn(globalThis, "clearTimeout").mockImplementation((timer) => {
+      clear(timer);
+      onReset();
+    });
+
+    const driver: AgentDriver = {
+      name: "mostly-quiet",
       bin: "node",
       buildArgs: () => [
         "-e",
         [
-          "const line = (o) => process.stdout.write(JSON.stringify(o) + '\\n');",
-          "line({type:'tool_progress',heartbeat:true});",
-          "setTimeout(() => line({type:'tool_progress',heartbeat:true}), 80);",
-          "setTimeout(() => line({type:'tool_progress',heartbeat:true}), 160);",
-          "setTimeout(() => line({type:'result',result:'IDLE_OK',is_error:false}), 250);",
+          `const sign = () => { ${signOfLife} };`,
+          "const answer = () => console.log(JSON.stringify({type:'result',result:'STILL_ALIVE',is_error:false}));",
+          "const steps = [sign, sign, answer];",
+          "let next = 0;",
+          "setTimeout(() => process.exit(1), 30000).unref();",
+          "const poll = setInterval(() => {",
+          "  if (!require('node:fs').existsSync(process.argv[1] + '/' + next)) return;",
+          "  steps[next++]();",
+          "  if (next === steps.length) clearInterval(poll);",
+          "}, 5);",
         ].join("\n"),
+        dir,
       ],
       parseResult: claudeDriver.parseResult,
     };
@@ -820,26 +852,31 @@ describe("streamViaDriver — heartbeat keeps a long run visibly active", () => 
       systemPrompt: undefined,
       tools: [],
     } as unknown as Parameters<typeof streamViaDriver>[2];
-    const prevBeat = process.env.PI_RELAY_HEARTBEAT_MS;
-    const prevWall = process.env.PI_RELAY_WALL_MS;
-    process.env.PI_RELAY_HEARTBEAT_MS = "0";
-    process.env.PI_RELAY_WALL_MS = "120";
-    try {
-      const stream = streamViaDriver(
-        slowDriver,
-        model,
-        context,
-      ) as unknown as AsyncIterable<StreamEvent>;
-      const events: StreamEvent[] = [];
-      for await (const event of stream) events.push(event);
-      expect(events.at(-1)?.type).toBe("done");
-      expect(events.at(-1)?.message?.content?.[0]?.text).toBe("IDLE_OK");
-    } finally {
-      if (prevBeat === undefined) delete process.env.PI_RELAY_HEARTBEAT_MS;
-      else process.env.PI_RELAY_HEARTBEAT_MS = prevBeat;
-      if (prevWall === undefined) delete process.env.PI_RELAY_WALL_MS;
-      else process.env.PI_RELAY_WALL_MS = prevWall;
+
+    const stream = streamViaDriver(driver, model, context, {
+      signal: stop.signal,
+    }) as unknown as AsyncIterable<StreamEvent>;
+    // The child takes a step when the file named after it appears.
+    for (const step of ["0", "1", "2"]) {
+      vi.advanceTimersByTime(capMs * 0.75);
+      const reset = new Promise<void>((resolve) => {
+        onReset = resolve;
+      });
+      fs.writeFileSync(path.join(dir, step), "");
+      await reset;
     }
+
+    let last: StreamEvent | undefined;
+    for await (const event of stream) last = event;
+    return last;
+  }
+
+  it("resets the idle cap on slow stdout so a working run is not SIGTERM'd", async () => {
+    const last = await runMostlyQuiet(
+      "console.log(JSON.stringify({type:'tool_progress',heartbeat:true}));",
+    );
+    expect(last?.type).toBe("done");
+    expect(last?.message?.content?.[0]?.text).toBe("STILL_ALIVE");
   });
 
   it("still cuts a truly silent run at the idle cap (D6 UNVERIFIED)", async () => {
@@ -880,45 +917,9 @@ describe("streamViaDriver — heartbeat keeps a long run visibly active", () => 
   });
 
   it("resets the idle cap on stderr bytes even when stdout is silent", async () => {
-    const stderrDriver: AgentDriver = {
-      name: "stderr-idle",
-      bin: "node",
-      buildArgs: () => [
-        "-e",
-        [
-          "process.stderr.write('tick\\n');",
-          "setTimeout(() => process.stderr.write('tick\\n'), 80);",
-          "setTimeout(() => process.stderr.write('tick\\n'), 160);",
-          "setTimeout(() => process.stdout.write(JSON.stringify({type:'result',result:'STDERR_OK',is_error:false})+'\\n'), 250);",
-        ].join("\n"),
-      ],
-      parseResult: claudeDriver.parseResult,
-    };
-    const context = {
-      messages: [{ role: "user", content: "verify the phase" }],
-      systemPrompt: undefined,
-      tools: [],
-    } as unknown as Parameters<typeof streamViaDriver>[2];
-    const prevBeat = process.env.PI_RELAY_HEARTBEAT_MS;
-    const prevWall = process.env.PI_RELAY_WALL_MS;
-    process.env.PI_RELAY_HEARTBEAT_MS = "0";
-    process.env.PI_RELAY_WALL_MS = "120";
-    try {
-      const stream = streamViaDriver(
-        stderrDriver,
-        model,
-        context,
-      ) as unknown as AsyncIterable<StreamEvent>;
-      const events: StreamEvent[] = [];
-      for await (const event of stream) events.push(event);
-      expect(events.at(-1)?.type).toBe("done");
-      expect(events.at(-1)?.message?.content?.[0]?.text).toBe("STDERR_OK");
-    } finally {
-      if (prevBeat === undefined) delete process.env.PI_RELAY_HEARTBEAT_MS;
-      else process.env.PI_RELAY_HEARTBEAT_MS = prevBeat;
-      if (prevWall === undefined) delete process.env.PI_RELAY_WALL_MS;
-      else process.env.PI_RELAY_WALL_MS = prevWall;
-    }
+    const last = await runMostlyQuiet("process.stderr.write('tick\\n');");
+    expect(last?.type).toBe("done");
+    expect(last?.message?.content?.[0]?.text).toBe("STILL_ALIVE");
   });
 
   it("forwards content_block_delta text into the assistant stream", async () => {
