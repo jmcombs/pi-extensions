@@ -36,6 +36,20 @@ const ALLOWLIST = [
       "@earendil-works/pi-coding-agent 1.11.0 and 1.12.0 pin minimatch at 11.0.13; patched in 11.0.25. Waiting for an upstream release. Two-week hold from 2026-12-30.",
     expires: "2027-01-13",
   },
+  {
+    id: "GHSA-69rp-mmxg-f33g",
+    package: "minimatch",
+    reason:
+      "@earendil-works/pi-coding-agent 1.11.0 and 1.12.0 pin minimatch at 11.0.13; patched in 11.0.23. Waiting for an upstream release. Two-week hold from 2026-12-31.",
+    expires: "2027-01-14",
+  },
+  {
+    id: "GHSA-x3pc-7mcg-p4r2",
+    package: "minimatch",
+    reason:
+      "@earendil-works/pi-coding-agent 1.11.0 and 1.12.0 pin minimatch at 11.0.13; patched in 11.0.14. Waiting for an upstream release. Two-week hold from 2026-12-31.",
+    expires: "2027-01-14",
+  },
 ];
 
 const result = spawnSync("npm", ["audit", "--omit=dev", "--json"], {
