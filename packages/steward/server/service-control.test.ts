@@ -10,10 +10,11 @@
  * the API request, the browser's fetch, and the control row behind them.
  */
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setTimeout as delay } from "node:timers/promises";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServiceController } from "./service-control.js";
 
 /** A command that runs `body` in a fresh Node, standing in for a service tool. */
@@ -30,15 +31,18 @@ const HANGS = node("setTimeout(() => {}, 30000)");
 const MISSING = ["steward-no-such-binary-6f3a1c", "restart"];
 
 /**
- * A child that records its pid, traps SIGTERM, and keeps running — the wrapper
- * script with `trap '' TERM` an operator really can declare. Only a SIGKILL
- * stops it, so it proves the escalation rather than the polite path.
+ * A child that traps SIGTERM, notes it in `termFile`, and keeps running — the
+ * wrapper script with `trap '' TERM` an operator really can declare. Only a
+ * SIGKILL stops it, so it proves the escalation rather than the polite path. It
+ * records its pid last, so a recorded pid means the trap is set.
  */
-function stubborn(pidFile: string): string[] {
+function stubborn(pidFile: string, termFile: string): string[] {
   return node(
-    "require('node:fs').writeFileSync(process.argv[1], String(process.pid));" +
-      "process.on('SIGTERM', () => {});setInterval(() => {}, 1000)",
+    "const { writeFileSync } = require('node:fs');" +
+      "process.on('SIGTERM', () => writeFileSync(process.argv[2], ''));" +
+      "writeFileSync(process.argv[1], String(process.pid));setTimeout(() => {}, 30000)",
     pidFile,
+    termFile,
   );
 }
 
@@ -57,9 +61,16 @@ async function until(check: () => boolean, timeoutMs = 4000): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (check()) return true;
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await delay(25);
   }
   return check();
+}
+
+/** Waits for a child to record a pid in `path`, and returns it. */
+async function recordedPid(path: string): Promise<number> {
+  const recorded = (): string => (existsSync(path) ? readFileSync(path, "utf8").trim() : "");
+  expect(await until(() => recorded() !== "")).toBe(true);
+  return Number(recorded());
 }
 
 let dir = "";
@@ -69,6 +80,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -116,24 +128,33 @@ describe("createServiceController", () => {
 
   it("escalates to SIGKILL on a command that ignores SIGTERM, and still settles", async () => {
     // The case a single SIGTERM cannot end: the child traps it and runs on. The
-    // run must answer anyway, or the API request behind it never returns.
+    // run must answer anyway, or the API request behind it never returns. The
+    // deadline and the grace run on a clock this test moves, so a child that is
+    // slow to start is never killed before it has set its trap.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const pidFile = join(dir, "stubborn.pid");
-    const controller = createServiceController({ restart: stubborn(pidFile) }, { timeoutMs: 200 });
+    const termFile = join(dir, "stubborn.term");
+    const controller = createServiceController(
+      { restart: stubborn(pidFile, termFile) },
+      { timeoutMs: 200 },
+    );
 
-    const started = Date.now();
-    const result = await controller.run("restart");
-    const elapsed = Date.now() - started;
+    const run = controller.run("restart");
+    const pid = await recordedPid(pidFile);
 
+    // The deadline: asked politely, and it really did ignore that.
+    vi.advanceTimersByTime(200);
+    expect(await until(() => existsSync(termFile))).toBe(true);
+    expect(alive(pid)).toBe(true);
+
+    // The grace runs out inside the 5s the old test allowed, on this clock.
+    vi.advanceTimersByTime(4_800);
+    const result = await run;
     expect(result.ok).toBe(false);
     expect(result.detail).toContain("timed out after 200ms");
-    // Settled on our own deadline plus the kill grace, not on the child's exit
-    // (it had 30s of work left and was ignoring the polite signal).
-    expect(elapsed).toBeLessThan(5000);
 
     // And it was actually killed: a child left running would be an orphan the
     // operator never asked for, holding whatever the command was doing.
-    const pid = Number(readFileSync(pidFile, "utf8"));
-    expect(Number.isInteger(pid) && pid > 0).toBe(true);
     expect(await until(() => !alive(pid))).toBe(true);
   });
 
@@ -141,6 +162,7 @@ describe("createServiceController", () => {
     // The shape an operator actually writes: a shell wrapper that traps the
     // polite signal and waits on a real tool. Killing only the direct child
     // would leave that tool running while the dashboard reports it killed.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const pidFile = join(dir, "grandchild.pid");
     const controller = createServiceController(
       {
@@ -149,12 +171,13 @@ describe("createServiceController", () => {
       { timeoutMs: 200 },
     );
 
-    const result = await controller.run("restart");
+    const run = controller.run("restart");
+    const pid = await recordedPid(pidFile);
+    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(4_800);
+    const result = await run;
     expect(result.ok).toBe(false);
     expect(result.detail).toContain("timed out");
-
-    const pid = Number(readFileSync(pidFile, "utf8").trim());
-    expect(Number.isInteger(pid) && pid > 0).toBe(true);
     expect(await until(() => !alive(pid))).toBe(true);
   });
 

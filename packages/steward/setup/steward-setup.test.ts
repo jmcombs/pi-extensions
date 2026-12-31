@@ -75,11 +75,22 @@ function fixture(name: string, value: unknown): string {
   return path;
 }
 
-/** A minimal, valid proposal whose collector is the fake producer. */
+/**
+ * A collector that repeats one line forever. A shell, because `--seconds` counts from
+ * the spawn and a busy machine can take most of a second to start Node.
+ */
+function repeating(line: Record<string, unknown>): string[] {
+  const loop = "while :; do printf '%s\\n' \"$0\"; sleep 0.02; done";
+  return ["/bin/sh", "-c", loop, JSON.stringify(line)];
+}
+
+const READING = { schema: "steward.hostmetrics/1", ts: 1, ramUsedGB: 64, ramTotalGB: 128 };
+
+/** A minimal, valid proposal whose collector streams. */
 function proposal(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     memoryTopology: "unified",
-    hostCollector: { command: [process.execPath, PRODUCER, "emit"], intervalMs: 20 },
+    hostCollector: { command: repeating(READING), intervalMs: 20 },
     ...overrides,
   };
 }
@@ -152,7 +163,7 @@ describe("check-argv", () => {
 
 describe("probe-collector", () => {
   it("reports a healthy stream", () => {
-    const command = [process.execPath, PRODUCER, "emit"];
+    const command = repeating(READING);
     const result = run([
       "probe-collector",
       "--command-json",
@@ -183,11 +194,7 @@ describe("probe-collector", () => {
   });
 
   it("fails a producer whose lines carry no Steward schema", () => {
-    const command = [
-      process.execPath,
-      "-e",
-      "setInterval(() => process.stdout.write('{\"cpu\":1}\\n'), 20)",
-    ];
+    const command = repeating({ cpu: 1 });
     const result = run([
       "probe-collector",
       "--command-json",
@@ -200,13 +207,7 @@ describe("probe-collector", () => {
   });
 
   it("fails VRAM reported on unified memory", () => {
-    const line =
-      "JSON.stringify({schema:'steward.hostmetrics/1',ts:Date.now(),ramUsedGB:64,ramTotalGB:128,vramUsedGB:8,vramTotalGB:24})";
-    const command = [
-      process.execPath,
-      "-e",
-      `setInterval(() => process.stdout.write(${line} + '\\n'), 20)`,
-    ];
+    const command = repeating({ ...READING, vramUsedGB: 8, vramTotalGB: 24 });
     const result = run([
       "probe-collector",
       "--command-json",
