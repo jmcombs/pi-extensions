@@ -231,9 +231,13 @@ describe.concurrent("the shared Steward service", { timeout: 60_000 }, () => {
     // Ctrl-Z: the port is still held, but nobody answers.
     a.signal("SIGSTOP");
     expect(await b.run("steward_stop")).toContain(`(pid ${a.pid}) did not respond`);
+    // Still on record: a stop that failed must not make the sessions forget the service.
+    expect(existsSync(machine.record)).toBe(true);
     a.signal("SIGCONT");
 
-    expect(await b.run("steward_stop")).toBe("Steward stopped.");
+    // The first request is still queued on the port, so once awake the session may
+    // carry it out before this one arrives. Either answer is then true.
+    expect(["Steward stopped.", "Steward is not running."]).toContain(await b.run("steward_stop"));
     expect(await isServing(url)).toBe(false);
   });
 });

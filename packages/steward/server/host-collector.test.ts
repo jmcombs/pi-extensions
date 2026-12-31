@@ -177,11 +177,12 @@ describe("createHostCollector", () => {
           maxRespawns,
         }),
       );
-      // One initial start plus `maxRespawns` retries, then it must stop.
-      await waitFor(() => startCount(counter) >= maxRespawns + 1);
+      // It gives up once the last producer's exit reaches it, which a busy machine delays.
+      await waitFor(() => warn.mock.calls.length > 0);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("gave up"));
+      // One initial start plus `maxRespawns` retries, and then no more.
       const counts = await observe(() => startCount(counter));
       expect(Math.max(...counts)).toBe(maxRespawns + 1);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining("gave up"));
     } finally {
       warn.mockRestore();
     }
