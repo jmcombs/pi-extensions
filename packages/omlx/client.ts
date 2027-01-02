@@ -25,6 +25,8 @@ export interface OmlxStatusRow {
   model_context_length: number | null;
   thinking_default: boolean | null;
   reasoning_efforts: readonly string[] | null;
+  reasoning_levels: readonly string[] | null;
+  max_tokens: number | null;
   is_hidden: boolean;
   model_alias: string | null;
   estimated_size: number | null;
@@ -77,6 +79,8 @@ function readStatusRow(value: unknown): OmlxStatusRow | undefined {
   const modelContextLength = readNumberOrNull(value.model_context_length);
   const thinkingDefault = readBooleanOrNull(value.thinking_default);
   const reasoningEfforts = readEfforts(value.reasoning_efforts);
+  const reasoningLevels = readEfforts(value.reasoning_levels);
+  const maxTokens = readNumberOrNull(value.max_tokens);
   const modelAlias = readStringOrNull(value.model_alias);
   const estimatedSize = readNumberOrNull(value.estimated_size);
   const loadingStartedAt = readNumberOrNull(value.loading_started_at);
@@ -85,6 +89,8 @@ function readStatusRow(value: unknown): OmlxStatusRow | undefined {
     modelContextLength === undefined ||
     thinkingDefault === undefined ||
     reasoningEfforts === undefined ||
+    reasoningLevels === undefined ||
+    maxTokens === undefined ||
     modelAlias === undefined ||
     estimatedSize === undefined ||
     loadingStartedAt === undefined
@@ -101,6 +107,8 @@ function readStatusRow(value: unknown): OmlxStatusRow | undefined {
     model_context_length: modelContextLength,
     thinking_default: thinkingDefault,
     reasoning_efforts: reasoningEfforts,
+    reasoning_levels: reasoningLevels,
+    max_tokens: maxTokens,
     is_hidden: value.is_hidden,
     model_alias: modelAlias,
     estimated_size: estimatedSize,

@@ -11,6 +11,7 @@ import {
   isGgufRow,
   isSelectableChatRow,
   isSelectableClassifierRow,
+  maxTokensOf,
   supportsThinking,
   toPiChatModel,
   toPiClassifierModel,
@@ -107,6 +108,8 @@ function nullLengthRow(): OmlxStatusRow {
     model_context_length: null,
     thinking_default: null,
     reasoning_efforts: null,
+    reasoning_levels: null,
+    max_tokens: null,
     is_hidden: false,
     model_alias: null,
     estimated_size: null,
@@ -130,6 +133,8 @@ function loadedLlmRow(
     model_context_length: 4096,
     thinking_default: null,
     reasoning_efforts: null,
+    reasoning_levels: null,
+    max_tokens: null,
     is_hidden: false,
     model_alias: null,
     estimated_size: null,
@@ -283,15 +288,38 @@ describe("chat model mapping", () => {
     ]);
   });
 
-  it("sets maxTokens to the context window and zero cost", () => {
+  it("uses omlx max_tokens for maxTokens and zero cost", () => {
+    expect(chat(LOADED_VLM).contextWindow).toBe(131072);
+    expect(chat(LOADED_VLM).maxTokens).toBe(32768);
+    expect(chat(LOADED_LLM_ALIAS).contextWindow).toBe(32768);
+    expect(chat(LOADED_LLM_ALIAS).maxTokens).toBe(32768);
     for (const model of chatModels) {
-      expect(model.maxTokens).toBe(model.contextWindow);
       expect(model.cost).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
       expect(model.provider).toBe("omlx");
       expect(model.api).toBe("openai-completions");
       expect(model.baseUrl).toBe("http://127.0.0.1:8000/v1");
       expect(model.name).toBe(model.id);
     }
+
+    const reported = loadedLlmRow({
+      id: "inline-max-tokens",
+      model_context_length: 131072,
+      max_tokens: 8192,
+    });
+    expect(maxTokensOf(reported, 131072)).toBe(8192);
+    expect(toPiChatModel(reported, reported.id, SERVER_URL, undefined, undefined).maxTokens).toBe(
+      8192,
+    );
+
+    const capped = loadedLlmRow({
+      id: "inline-max-tokens-capped",
+      model_context_length: 2048,
+      max_tokens: 32768,
+    });
+    expect(maxTokensOf(capped, 2048)).toBe(2048);
+
+    const missing = loadedLlmRow({ id: "inline-max-tokens-missing", max_tokens: null });
+    expect(maxTokensOf(missing, 55555)).toBe(55555);
   });
 
   it("adds the llama thinking map only on qualifying loaded rows", () => {
@@ -308,6 +336,7 @@ describe("chat model mapping", () => {
     const unloaded = row(UNLOADED_VLM);
     expect(unloaded.thinking_default).toBe(true);
     expect(unloaded.reasoning_efforts).toEqual(["low", "medium", "xhigh"]);
+    expect(unloaded.reasoning_levels).toBeNull();
     expect(supportsThinking(unloaded)).toBe(false);
     expect(toPiChatModel(unloaded, unloaded.id, SERVER_URL, undefined, undefined).reasoning).toBe(
       false,
@@ -334,6 +363,73 @@ describe("chat model mapping", () => {
         compat: { ...COMPAT, thinkingFormat: "qwen-chat-template" },
       },
     ]);
+  });
+
+  it("maps thinking levels from omlx reasoning_levels", () => {
+    const qwen4 = loadedLlmRow({
+      id: "inline-levels-qwen4",
+      thinking_default: null,
+      reasoning_efforts: null,
+      reasoning_levels: ["off", "low", "high", "xhigh"],
+    });
+    expect(supportsThinking(qwen4)).toBe(true);
+    const mapped = toPiChatModel(qwen4, qwen4.id, SERVER_URL, undefined, undefined);
+    expect(mapped.reasoning).toBe(true);
+    expect(mapped.thinkingLevelMap).toEqual({
+      off: "off",
+      minimal: null,
+      low: "low",
+      medium: null,
+      high: "high",
+      xhigh: "xhigh",
+      max: null,
+    });
+    expect(mapped.compat).toEqual({ ...COMPAT, thinkingFormat: "qwen-chat-template" });
+
+    // reasoning_levels is authoritative when both fields are present.
+    const huihui = loadedLlmRow({
+      id: "inline-levels-huihui",
+      thinking_default: true,
+      reasoning_efforts: ["low", "medium", "xhigh"],
+      reasoning_levels: ["off", "low", "medium", "xhigh"],
+    });
+    expect(
+      toPiChatModel(huihui, huihui.id, SERVER_URL, undefined, undefined).thinkingLevelMap,
+    ).toEqual({
+      off: "off",
+      minimal: null,
+      low: "low",
+      medium: "medium",
+      high: null,
+      xhigh: "xhigh",
+      max: null,
+    });
+
+    // omlx reports "on" for a simple toggle with no effort levels.
+    const toggle = loadedLlmRow({
+      id: "inline-levels-toggle",
+      thinking_default: true,
+      reasoning_efforts: null,
+      reasoning_levels: ["off", "on"],
+    });
+    expect(
+      toPiChatModel(toggle, toggle.id, SERVER_URL, undefined, undefined).thinkingLevelMap,
+    ).toEqual({
+      off: "off",
+      minimal: null,
+      low: null,
+      medium: "medium",
+      high: null,
+      xhigh: null,
+      max: null,
+    });
+
+    // Unloaded rows stay non-reasoning even when levels are reported.
+    const unloaded = { ...qwen4, loaded: false };
+    expect(supportsThinking(unloaded)).toBe(false);
+    expect(toPiChatModel(unloaded, unloaded.id, SERVER_URL, undefined, undefined).reasoning).toBe(
+      false,
+    );
   });
 });
 

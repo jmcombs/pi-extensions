@@ -530,7 +530,13 @@ describe.skipIf(!LIVE)("omlx live catalog and chat", () => {
         // keeps the stale name. A foreign window must not win.
         expect(published?.name).toBe(NULL_CONTEXT_ID);
         expect(published?.contextWindow).toBe(CACHED_WINDOW);
-        expect(published?.maxTokens).toBe(CACHED_WINDOW);
+        const liveRow = statusRow(await fetchJson("/v1/models/status"), NULL_CONTEXT_ID);
+        const reportedMaxTokens = liveRow?.max_tokens;
+        expect(published?.maxTokens).toBe(
+          typeof reportedMaxTokens === "number"
+            ? Math.min(reportedMaxTokens, CACHED_WINDOW)
+            : CACHED_WINDOW,
+        );
         expect(fresh.getModels().find((model) => model.id === NULL_CONTEXT_ID)?.contextWindow).toBe(
           CACHED_WINDOW,
         );
