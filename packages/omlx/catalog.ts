@@ -94,6 +94,16 @@ function listedMaxModelLen(listed: readonly OmlxListedModel[], id: string): numb
 }
 
 /**
+ * Output limit: omlx's reported `max_tokens`, capped by the context window.
+ * Older omlx builds that omit it fall back to the context window.
+ */
+export function maxTokensOf(row: OmlxStatusRow, contextWindow: number): number {
+  const reported = positive(row.max_tokens);
+  if (reported === undefined) return contextWindow;
+  return Math.min(reported, contextWindow);
+}
+
+/**
  * Thinking is offered only after a loaded row reports it.
  *
  * A non-empty `reasoning_levels` list counts: omlx reports it for models whose
@@ -141,6 +151,7 @@ export function toPiChatModel(
   cached: number | undefined,
 ): Model<"openai-completions"> {
   const contextWindow = contextWindowOf(row, maxModelLen, cached);
+  const maxTokens = maxTokensOf(row, contextWindow);
   const reasoning = supportsThinking(row);
   return {
     id: displayId,
@@ -153,7 +164,7 @@ export function toPiChatModel(
     input: row.model_type === "vlm" ? ["text", "image"] : ["text"],
     cost: { ...ZERO_COST },
     contextWindow,
-    maxTokens: contextWindow,
+    maxTokens,
     compat: {
       supportsStore: false,
       supportsDeveloperRole: false,

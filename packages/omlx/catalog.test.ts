@@ -11,6 +11,7 @@ import {
   isGgufRow,
   isSelectableChatRow,
   isSelectableClassifierRow,
+  maxTokensOf,
   supportsThinking,
   toPiChatModel,
   toPiClassifierModel,
@@ -108,6 +109,7 @@ function nullLengthRow(): OmlxStatusRow {
     thinking_default: null,
     reasoning_efforts: null,
     reasoning_levels: null,
+    max_tokens: null,
     is_hidden: false,
     model_alias: null,
     estimated_size: null,
@@ -132,6 +134,7 @@ function loadedLlmRow(
     thinking_default: null,
     reasoning_efforts: null,
     reasoning_levels: null,
+    max_tokens: null,
     is_hidden: false,
     model_alias: null,
     estimated_size: null,
@@ -285,15 +288,38 @@ describe("chat model mapping", () => {
     ]);
   });
 
-  it("sets maxTokens to the context window and zero cost", () => {
+  it("uses omlx max_tokens for maxTokens and zero cost", () => {
+    expect(chat(LOADED_VLM).contextWindow).toBe(131072);
+    expect(chat(LOADED_VLM).maxTokens).toBe(32768);
+    expect(chat(LOADED_LLM_ALIAS).contextWindow).toBe(32768);
+    expect(chat(LOADED_LLM_ALIAS).maxTokens).toBe(32768);
     for (const model of chatModels) {
-      expect(model.maxTokens).toBe(model.contextWindow);
       expect(model.cost).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
       expect(model.provider).toBe("omlx");
       expect(model.api).toBe("openai-completions");
       expect(model.baseUrl).toBe("http://127.0.0.1:8000/v1");
       expect(model.name).toBe(model.id);
     }
+
+    const reported = loadedLlmRow({
+      id: "inline-max-tokens",
+      model_context_length: 131072,
+      max_tokens: 8192,
+    });
+    expect(maxTokensOf(reported, 131072)).toBe(8192);
+    expect(toPiChatModel(reported, reported.id, SERVER_URL, undefined, undefined).maxTokens).toBe(
+      8192,
+    );
+
+    const capped = loadedLlmRow({
+      id: "inline-max-tokens-capped",
+      model_context_length: 2048,
+      max_tokens: 32768,
+    });
+    expect(maxTokensOf(capped, 2048)).toBe(2048);
+
+    const missing = loadedLlmRow({ id: "inline-max-tokens-missing", max_tokens: null });
+    expect(maxTokensOf(missing, 55555)).toBe(55555);
   });
 
   it("adds the llama thinking map only on qualifying loaded rows", () => {
