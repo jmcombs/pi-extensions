@@ -13,6 +13,7 @@ function loadingRow(overrides: Partial<OmlxStatusRow> = {}): OmlxStatusRow {
     model_context_length: 32768,
     thinking_default: null,
     reasoning_efforts: null,
+    reasoning_levels: null,
     is_hidden: false,
     model_alias: null,
     estimated_size: 1024 ** 3,

@@ -10,14 +10,22 @@ export const FALLBACK_CONTEXT_WINDOW = 128_000;
 
 const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } as const;
 
-const THINKING_LEVEL_MAP = {
+type ThinkingLevelMap = NonNullable<Model<"openai-completions">["thinkingLevelMap"]>;
+
+/**
+ * Fallback map for older omlx builds that do not report `reasoning_levels`.
+ * Keeps the previous llama-compatible level selection.
+ */
+const LEGACY_THINKING_LEVEL_MAP: ThinkingLevelMap = {
   off: "off",
   minimal: null,
   low: null,
   medium: "medium",
   high: null,
   xhigh: null,
-} as const;
+};
+
+const PI_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
 /** Chat rows are `llm` and `vlm`. Decision, embedding, rerank, and audio are not. */
 export function isChatRow(row: OmlxStatusRow): boolean {
@@ -88,15 +96,40 @@ function listedMaxModelLen(listed: readonly OmlxListedModel[], id: string): numb
 /**
  * Thinking is offered only after a loaded row reports it.
  *
- * A boolean `thinking_default` counts even when it is false: false means the
+ * A non-empty `reasoning_levels` list counts: omlx reports it for models whose
+ * chat template has thinking levels even when `reasoning_efforts` is null. A
+ * boolean `thinking_default` counts even when it is false: false means the
  * template can think and the default is off. A non-empty `reasoning_efforts`
  * list counts the same way. Unloaded rows stay non-reasoning until a later
  * refresh sees them loaded.
  */
 export function supportsThinking(row: OmlxStatusRow): boolean {
   if (!row.loaded) return false;
+  if ((row.reasoning_levels?.length ?? 0) > 0) return true;
   if (typeof row.thinking_default === "boolean") return true;
   return (row.reasoning_efforts?.length ?? 0) > 0;
+}
+
+/**
+ * Build Pi's thinking level map from the levels omlx reports. Unsupported
+ * levels are hidden with null; missing `reasoning_levels` keeps the legacy map.
+ */
+export function thinkingLevelMapOf(row: OmlxStatusRow): ThinkingLevelMap {
+  if (!row.reasoning_levels || row.reasoning_levels.length === 0) {
+    return LEGACY_THINKING_LEVEL_MAP;
+  }
+  const reported = new Set(row.reasoning_levels);
+  const mapped = {} as Record<(typeof PI_THINKING_LEVELS)[number], string | null>;
+  for (const level of PI_THINKING_LEVELS) {
+    mapped[level] = reported.has(level) ? level : null;
+  }
+  // omlx reports "on" for a simple thinking toggle with no effort levels.
+  // Pi has no "on" level; expose the toggle as its default thinking level.
+  const hasEffortLevel = PI_THINKING_LEVELS.some((level) => level !== "off" && reported.has(level));
+  if (reported.has("on") && !hasEffortLevel) {
+    mapped.medium = "medium";
+  }
+  return mapped;
 }
 
 /** Map one status row to a Pi chat model. `displayId` is the id `/model` shows. */
@@ -116,7 +149,7 @@ export function toPiChatModel(
     provider: OMLX_PROVIDER,
     baseUrl: omlxInferenceUrl(serverUrl),
     reasoning,
-    ...(reasoning ? { thinkingLevelMap: THINKING_LEVEL_MAP } : {}),
+    ...(reasoning ? { thinkingLevelMap: thinkingLevelMapOf(row) } : {}),
     input: row.model_type === "vlm" ? ["text", "image"] : ["text"],
     cost: { ...ZERO_COST },
     contextWindow,
